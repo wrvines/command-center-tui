@@ -10,7 +10,8 @@ The implementation uses small Python standard-library and Bash integration scrip
 
 | What you want | What to do |
 | --- | --- |
-| Search installed apps or choose a tool catalog | **Ctrl+g → a**, or `command-center apps` |
+| Search installed apps, remote servers, or tool catalogs | **Ctrl+g → a**, or `command-center apps` |
+| Browse/manage remote SSH hosts & launch remote tiles | **`command-center hosts`** or **`command-center remote HOST [TOOL]`** |
 | Browse/search the four catalogs directly | **`command-center catalogs`** |
 | Pull the latest source updates from GitHub | **`command-center update`** |
 | Return to Ghostty's ordinary shell; keep tools running | **Ctrl+g → d**, or `command-center detach` from a shell pane |
@@ -49,7 +50,7 @@ cd command-center-tui
 command-center
 ```
 
-Use `./install.sh --no-dependencies` if the tools are already installed, `--no-ghostty` to keep terminal settings untouched, or `--with-ghostty` to install Ghostty on a fresh Mac. Keep the checkout in place: the launcher links refer to it. Add `~/.local/bin` to PATH if needed.
+Use `./install.sh --server` on a headless Debian/Ubuntu server hub (skips Ghostty and requires only `zellij`, `btop`, `curl`, `git`, and `fzf`), `./install.sh --no-dependencies` if the tools are already installed, `--no-ghostty` to keep terminal settings untouched, or `--with-ghostty` to install Ghostty on a fresh Mac. Keep the checkout in place: the launcher links refer to it. Add `~/.local/bin` to PATH if needed. Plain `zellij` remains untouched as stock Zellij; SSH in and run `ccenter` (or `command-center`). See [remote hosts and multi-server SSH tiles](docs/remotes.md) for linking sibling servers (such as `nvtop`/`btop` on an LLM inference server).
 
 Windows runs this setup inside **WSL 2** using Windows Terminal. After initializing your Linux distro and installing its Python/Homebrew prerequisites, a Git for Windows checkout supports:
 

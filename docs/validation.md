@@ -1,5 +1,17 @@
 # Validation record
 
+## Phase 1: Server-first hub and multi-server SSH tiles — November 26, 2026
+
+Added `--server` headless installer mode (omitting Ghostty, Newsboat, and Lazygit from required dependencies while skipping Newsboat config validation when absent), headless SSH URL handling (OSC 52 clipboard copy + OSC 8 clickable links instead of `xdg-open`), the private remote host registry (`lib/cc_hosts.py`, `~/.config/command-center/hosts.json`), `~/.ssh/config` alias discovery, the resilient SSH tile wrapper (`bin/cc-remote`), `command-center hosts` / `command-center remote` CLI subcommands, and `Remote servers…` integration in `command-center apps`.
+
+Validated locally on macOS (without local Zellij installed):
+- `python3 -B scripts/themes.py --check` passed.
+- Python bytecode compilation passed across `bin/`, `lib/`, `scripts/`, and `tests/`.
+- `bash -n` and `zsh -n` passed on all shell helpers, hooks, and installers.
+- Full behavior suite passed all **108 tests** (`python3 -B -m unittest discover -s tests`), including 10 new Phase 1 tests covering host/tool CRUD, atomic private permissions (`0600`), option-target and symlink rejection, corrupt-file preservation, `~/.ssh/config` wildcard/comment filtering, safe `ssh --` argv quoting, tiled/in-place/waiting-caller remote pane routing, trailing `--` remote flags alongside placement flags, `cc-remote` exit-code handling, `--server` dependency planning, and headless SSH OSC 52/OSC 8 URL output.
+- `git diff --check` passed.
+- Native Zellij layout/config parsing and real PTY smoke checks were not executed locally because Zellij is uninstalled on this Mac; they run on Linux/macOS GitHub Actions CI and on the Debian/Ubuntu AI hub server.
+
 ## Source update command — October 22, 2026
 
 `command-center update` passed seven tests against disposable local bare Git remotes: fast-forward through an installed symlink from an unrelated directory (checkout path with spaces, active Zellij environment, private settings preserved), already-current checkout, tracked edits/untracked files, divergent history, detached HEAD/missing upstream, unreachable remote, and a source copy nested in another repository. No pull was performed against the development checkout or GitHub.

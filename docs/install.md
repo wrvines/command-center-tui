@@ -34,7 +34,20 @@ If your distribution already provides the core tools, including a sufficiently r
 ./install.sh --no-dependencies
 ```
 
-For another terminal, or a headless Linux host:
+For a headless Debian/Ubuntu server hub (skips Ghostty integration and requires only `zellij`, `btop`, `curl`, `git`, and `fzf`, leaving Newsboat and Lazygit optional):
+
+```sh
+./install.sh --server --dry-run
+./install.sh --server
+```
+
+Combine with `--no-dependencies` if those tools are already installed via your package manager or GitHub binaries:
+
+```sh
+./install.sh --server --no-dependencies
+```
+
+For another terminal, or a headless Linux host that still wants Newsboat and Lazygit installed:
 
 ```sh
 ./install.sh --no-ghostty

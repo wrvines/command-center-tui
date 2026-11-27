@@ -59,6 +59,51 @@ def parser():
     catalogs.add_argument("--refresh", action="store_true", help="Refresh the selected source's cache")
     catalogs.add_argument("--list", action="store_true", help="Print sources or matching tools without fzf")
     catalogs.add_argument("--inline", action="store_true", help="Use this shell pane rather than a floating menu")
+    hosts = sub.add_parser("hosts", help="Manage SSH-linked sibling servers and launch remote tiles")
+    hosts.add_argument("--inline", action="store_true", help="Use this shell pane rather than a floating menu")
+    hosts.add_argument("--return-selection", type=Path, help=argparse.SUPPRESS)
+    hosts.add_argument("--list", action="store_true", help="Print registered remote hosts and tools without opening the menu")
+    host_commands = hosts.add_subparsers(dest="hosts_action")
+    host_commands.add_parser("ssh-config", help="List host aliases discovered from ~/.ssh/config")
+    host_add = host_commands.add_parser("add", help="Register a remote SSH host")
+    host_add.add_argument("--name", help="Display name")
+    host_add.add_argument("--role", default="", help="Optional role label, e.g. llm, media, games")
+    host_add.add_argument("--description", default="", help="Optional short description")
+    host_add.add_argument("--port", type=int, help="Optional SSH port")
+    host_add.add_argument("--tools", default="", help="Comma-separated starter tools, e.g. nvtop,btop")
+    host_add.add_argument("--replace", action="store_true", help="Update an existing host entry")
+    host_add.add_argument("host", help="Short host identifier, e.g. llm")
+    host_add.add_argument("target", help="SSH alias or user@host destination")
+    host_remove = host_commands.add_parser("remove", help="Remove a host from hosts.json")
+    host_remove.add_argument("host")
+    host_add_tool = host_commands.add_parser("add-tool", help="Save a remote tool command on a host")
+    host_add_tool.add_argument("--name", help="Display name")
+    auto_group = host_add_tool.add_mutually_exclusive_group()
+    auto_group.add_argument("--auto-start", dest="auto_start", action="store_true", default=None,
+                            help="Mark as an auto-start monitoring tile")
+    auto_group.add_argument("--suspended", dest="auto_start", action="store_false",
+                            help="Keep suspended until Enter in saved profiles")
+    host_add_tool.add_argument("--replace", action="store_true", help="Replace an existing tool on this host")
+    host_add_tool.add_argument("host")
+    host_add_tool.add_argument("tool")
+    host_add_tool.add_argument("command", nargs=argparse.REMAINDER)
+    host_remove_tool = host_commands.add_parser("remove-tool", help="Remove a saved tool from a host")
+    host_remove_tool.add_argument("host")
+    host_remove_tool.add_argument("tool")
+    remote = sub.add_parser("remote", help="Open an SSH tool or shell on a registered remote host")
+    remote.add_argument("host", help="Registered remote host identifier")
+    remote.add_argument("tool", nargs="?", default=None, help="Remote tool name (default: shell)")
+    remote_place = remote.add_mutually_exclusive_group()
+    remote_place.add_argument("--current", action="store_true", help="Run directly in the current terminal/pane (default)")
+    remote_place.add_argument("--tiled", action="store_true", help="Open in a new tiled Zellij pane")
+    remote_place.add_argument("--floating", action="store_true", help="Open in a floating Zellij pane")
+    remote_place.add_argument("--direction", choices=("right", "down"), help="Split in the given direction")
+    remote_place.add_argument("--in-place", type=int, metavar="PANE_ID",
+                              help="Use this pane's space, restoring its previous shell/app on exit")
+    remote.add_argument("--name", help="Optional fixed pane title")
+    remote.add_argument("--auto-retry", action="store_true", help="Auto-retry SSH disconnects every 5 seconds")
+    remote.add_argument("--no-prompt", action="store_true", help="Exit immediately on disconnect")
+    remote.add_argument("tool_args", nargs="*", help="Extra arguments passed to the remote tool (put -- before remote flags)")
     run = sub.add_parser("run", help="Run a configured tool in this terminal or the current shell pane")
     run.add_argument("tool", help="Configured, discovered, or saved app name")
     run.add_argument("tool_args", nargs=argparse.REMAINDER, help="Arguments passed directly to the tool")
@@ -120,8 +165,50 @@ def inside():
     return zellij()
 
 
+def validate_in_place_target(multiplexer, pane_id):
+    result = subprocess.run(multiplexer + ['action', 'list-panes', '--json', '--state'],
+                            env=tool_env(), capture_output=True, text=True, check=True, timeout=5)
+    try:
+        panes = json.loads(result.stdout)
+    except ValueError as error:
+        raise ValueError('Zellij returned invalid pane data') from error
+    if not isinstance(panes, list) or not any(
+            isinstance(pane, dict) and pane.get('id') == pane_id and
+            not pane.get('is_plugin') and not pane.get('is_suppressed') and not pane.get('exited')
+            for pane in panes):
+        raise ValueError('The target pane is no longer available; reopen the app menu')
+
+
+def validate_selection_payload(selection):
+    if not isinstance(selection, dict):
+        raise ValueError("Invalid app selection")
+    if set(selection) == {'tool'}:
+        return ('tool', app_id(selection['tool']))
+    if set(selection) == {'remote'} and isinstance(selection['remote'], dict):
+        from cc_hosts import host_id
+        remote = selection['remote']
+        if not set(remote).issubset({'host', 'tool'}) or 'host' not in remote:
+            raise ValueError("Invalid remote selection")
+        host = host_id(remote['host'])
+        tool = None if remote.get('tool') in (None, '') else app_id(remote['tool'])
+        return ('remote', (host, tool))
+    raise ValueError("Invalid app selection")
+
+
+def parse_argv(argv):
+    if "--" in argv:
+        idx = argv.index("--")
+        head = argv[:idx]
+        if "remote" in head and not any(tok in head[:head.index("remote")] for tok in ("run", "apps", "hosts")):
+            args = parser().parse_args(head)
+            if args.action == "remote":
+                args.tool_args = [*args.tool_args, *argv[idx + 1:]]
+                return args
+    return parser().parse_args(argv)
+
+
 def main():
-    args = parser().parse_args()
+    args = parse_argv(sys.argv[1:])
     if args.action in ('run', 'pane'):
         args.tool = app_id(args.tool)
     if args.action == "update":
@@ -130,12 +217,15 @@ def main():
     if args.action == "reset":
         args.session, args.workspace, args.layout = "fresh-start", None, None
     if args.action == "doctor":
+        from cc_hosts import HostRegistry
         env = tool_env()
         missing = []
-        for tool in ("zellij", "btop", "newsboat", "lazygit", "curl", "python3", "fzf",
-                     "hermes", "opencode", "pi", "codex", "abtop", "amp", "yazi", "lazydocker", "docker"):
+        required_tools = ("zellij", "btop", "curl", "python3", "fzf")
+        for tool in ("zellij", "btop", "curl", "python3", "fzf", "ssh",
+                     "newsboat", "lazygit", "hermes", "opencode", "pi", "codex",
+                     "abtop", "amp", "yazi", "lazydocker", "docker"):
             executable = shutil.which(tool, path=env["PATH"])
-            label = "required" if tool in ("zellij", "btop", "newsboat", "lazygit", "curl", "python3", "fzf") else "optional"
+            label = "required" if tool in required_tools else "optional"
             detail = executable or "not installed"
             if executable and tool in ("zellij", "btop", "newsboat", "lazygit"):
                 flag = "-v" if tool == "newsboat" else "--version"
@@ -145,14 +235,19 @@ def main():
             if not executable and label == "required":
                 missing.append(tool)
         config, data, cache = paths()
-        print(f"\nPreferences: {config / 'preferences.json'}\nFeeds:       {config / 'feeds'}\nLayouts:     {data / 'layouts'}\nCache:       {cache}")
+        try:
+            host_count = len(HostRegistry(environ=env).hosts())
+            host_summary = f"{config / 'hosts.json'} ({host_count} configured)"
+        except ValueError as error:
+            host_summary = f"{config / 'hosts.json'} (invalid: {error})"
+        print(f"\nPreferences: {config / 'preferences.json'}\nHosts:       {host_summary}\nFeeds:       {config / 'feeds'}\nLayouts:     {data / 'layouts'}\nCache:       {cache}")
         print("Weather:     " + str(preferences().get("weather_location", "not set")))
         if not missing:
             result = subprocess.run(zellij(args.theme) + ["setup", "--check"], env=env, capture_output=True, text=True)
             if result.returncode:
                 print(result.stdout + result.stderr, file=sys.stderr)
                 return 1
-            print("Zellij configuration: valid\nGhostty startup: normal shell (no auto-start configured by this project)")
+            print("Zellij configuration: valid\nStartup: explicit ccenter / command-center (plain zellij stays stock)")
         return int(bool(missing))
     if args.action == "layouts":
         _, data, _ = paths()
@@ -160,8 +255,37 @@ def main():
             for path in sorted(folder.glob("*.kdl")):
                 print(f"{path.stem:24} {kind}")
         return 0
-    if args.action in ("apps", "catalogs"):
+    if args.action in ("apps", "catalogs", "hosts"):
         import cc_catalogs
+        if args.action == "hosts" and (args.list or args.hosts_action):
+            from cc_hosts import HostRegistry
+            registry = HostRegistry()
+            action = args.hosts_action
+            if args.list:
+                for host in registry.hosts():
+                    tools = ','.join(sorted(host['tools'])) or 'shell'
+                    print('\t'.join(cc_catalogs.clean(val, 4096) for val in (
+                        host['id'], host['name'], host['target'], host.get('role', ''), tools)))
+            elif action == 'ssh-config':
+                for alias in registry.ssh_config_aliases():
+                    print(cc_catalogs.clean(alias, 256))
+            elif action == 'add':
+                tools = [item.strip() for item in args.tools.split(',') if item.strip()] if args.tools else None
+                key = registry.add_host(args.host, args.target, name=args.name, role=args.role,
+                                        description=args.description, port=args.port, tools=tools, replace=args.replace)
+                print('Added remote host: ' + key)
+            elif action == 'remove':
+                key = registry.remove_host(args.host)
+                print('Removed remote host: ' + key)
+            elif action == 'add-tool':
+                command = args.command[1:] if args.command[:1] == ['--'] else args.command
+                key = registry.add_tool(args.host, args.tool, argv=command or None, name=args.name,
+                                        auto_start=args.auto_start, replace=args.replace)
+                print('Added remote tool: ' + args.host + ':' + key)
+            elif action == 'remove-tool':
+                key = registry.remove_tool(args.host, args.tool)
+                print('Removed remote tool: ' + args.host + ':' + key)
+            return 0
         if args.action == "apps" and (args.list or args.apps_action):
             registry = Registry()
             action = args.apps_action
@@ -197,9 +321,9 @@ def main():
             forwarded = sys.argv[1:] + ["--inline"]
             command = inside() + ["action", "new-pane", "--floating", "--close-on-exit",
                                   "--cwd", str(Path.cwd())]
-            if args.action == "apps" and sys.stdin.isatty() and sys.stdout.isatty():
+            if args.action in ("apps", "hosts") and sys.stdin.isatty() and sys.stdout.isatty():
                 # The invoking process owns this terminal while its floating picker is open.
-                # Return an app ID to it; never send keystrokes into another pane.
+                # Return a validated selection to it; never send keystrokes into another pane.
                 with tempfile.TemporaryDirectory(prefix="cc-app-selection-") as temporary:
                     response = Path(temporary) / 'selection.json'
                     subprocess.run(command + ["--blocking", "--", str(ROOT / "bin/command-center"),
@@ -209,32 +333,88 @@ def main():
                         return 0
                     if response.stat().st_size > 4096:
                         raise ValueError("Invalid app selection")
-                    selection = json.loads(response.read_text())
-                    if not isinstance(selection, dict) or set(selection) != {'tool'}:
-                        raise ValueError("Invalid app selection")
-                    tool = app_id(selection['tool'])
-                cc_catalogs.launch_app(tool, 'current')
+                    kind, value = validate_selection_payload(json.loads(response.read_text()))
+                if kind == 'tool':
+                    cc_catalogs.launch_app(value, 'current')
+                else:
+                    cc_catalogs.launch_remote(value[0], value[1], 'current')
             else:
                 subprocess.run(command + ["--", str(ROOT / "bin/command-center"), *forwarded],
                                env=tool_env(), check=True)
             return 0
-        if args.action == "apps":
+        if args.action in ("apps", "hosts"):
             if not sys.stdin.isatty() or not sys.stdout.isatty():
-                raise ValueError("Open apps from an interactive terminal")
+                raise ValueError("Open " + args.action + " from an interactive terminal")
             response_file = selection_response(args.return_selection)
-            target = cc_catalogs.floating_menu_target() if not response_file and not args.pick else None
-            selection = cc_catalogs.apps_menu(pick=args.pick, origin=bool(response_file or target))
-            if selection and response_file:
-                with response_file.open('x') as response:
-                    json.dump({'tool': app_id(selection)}, response)
-            elif selection and target:
-                subprocess.run([str(ROOT / 'bin/command-center'), 'pane', app_id(selection),
-                                '--in-place', str(target[0]), '--cwd', target[1],
-                                *(['--compact'] if selection == 'btop' else [])], env=tool_env(), check=True)
+            is_pick = args.action == "apps" and args.pick
+            target = cc_catalogs.floating_menu_target() if not response_file and not is_pick else None
+            if args.action == "hosts":
+                selection = cc_catalogs.hosts_menu(origin=bool(response_file or target))
+            else:
+                selection = cc_catalogs.apps_menu(pick=is_pick, origin=bool(response_file or target))
+            if isinstance(selection, dict) and 'remote' in selection:
+                _, (rhost, rtool) = validate_selection_payload(selection)
+                if response_file:
+                    with response_file.open('x') as response:
+                        json.dump({'remote': {'host': rhost, 'tool': rtool}}, response)
+                elif target:
+                    remote_cmd = [str(ROOT / 'bin/command-center'), 'remote', rhost]
+                    if rtool:
+                        remote_cmd.append(rtool)
+                    remote_cmd += ['--in-place', str(target[0])]
+                    subprocess.run(remote_cmd, env=tool_env(), check=True)
+            elif isinstance(selection, str) and selection:
+                if response_file:
+                    with response_file.open('x') as response:
+                        json.dump({'tool': app_id(selection)}, response)
+                elif target:
+                    subprocess.run([str(ROOT / 'bin/command-center'), 'pane', app_id(selection),
+                                    '--in-place', str(target[0]), '--cwd', target[1],
+                                    *(['--compact'] if selection == 'btop' else [])], env=tool_env(), check=True)
             return 0
         if args.refresh and not args.source:
             raise ValueError("Choose --source NAME when using --refresh")
         return cc_catalogs.run_catalogs(args)
+    if args.action == "remote":
+        from cc_hosts import HostRegistry
+        registry = HostRegistry()
+        host_record, tool_record = registry.resolve_remote(args.host, args.tool)
+        tool_args = args.tool_args[1:] if args.tool_args[:1] == ["--"] else args.tool_args
+        if tool_record is None and tool_args:
+            raise ValueError("Specify a remote tool name before passing extra remote arguments")
+        remote_argv = [str(ROOT / "bin/cc-remote")]
+        if args.auto_retry:
+            remote_argv.append("--auto-retry")
+        if args.no_prompt:
+            remote_argv.append("--no-prompt")
+        if args.name:
+            remote_argv += ["--title", args.name]
+        remote_argv.append(host_record["id"])
+        if tool_record is not None:
+            remote_argv.append(tool_record["id"])
+        if tool_args:
+            remote_argv += ["--", *tool_args]
+        spawn_pane = any((args.tiled, args.floating, args.direction, args.in_place is not None))
+        if not spawn_pane:
+            os.execve(remote_argv[0], ["cc-remote", *remote_argv[1:]], tool_env())
+        multiplexer = inside()
+        if args.in_place is not None:
+            validate_in_place_target(multiplexer, args.in_place)
+        command = multiplexer + ["action", "new-pane"]
+        if args.name:
+            command += ["--name", args.name]
+        if args.floating:
+            command += ["--floating"]
+        if args.direction:
+            command += ["--direction", args.direction]
+        if args.in_place is not None:
+            command += ['--in-place', '--pane-id', str(args.in_place), '--close-on-exit']
+        env = tool_env()
+        launch = ["/usr/bin/env", *[key + '=' + env[key] for key in ('PATH', 'CC_ROOT', 'CC_CONFIG', 'CC_DATA', 'CC_CACHE')],
+                  *remote_argv]
+        command += ["--", *launch]
+        subprocess.run(command, env=env, check=True)
+        return 0
     if args.action == "weather":
         os.execve(str(ROOT / "bin/cc-weather"), ["cc-weather"] + (["--refresh"] if args.refresh else []), tool_env())
     if args.action == "run":
@@ -276,17 +456,7 @@ def main():
             raise ValueError("Run this command from a panel inside command-center")
         multiplexer = inside()
         if args.in_place is not None:
-            result = subprocess.run(multiplexer + ['action', 'list-panes', '--json', '--state'],
-                                    env=tool_env(), capture_output=True, text=True, check=True, timeout=5)
-            try:
-                panes = json.loads(result.stdout)
-            except ValueError as error:
-                raise ValueError('Zellij returned invalid pane data') from error
-            if not isinstance(panes, list) or not any(
-                    isinstance(pane, dict) and pane.get('id') == args.in_place and
-                    not pane.get('is_plugin') and not pane.get('is_suppressed') and not pane.get('exited')
-                    for pane in panes):
-                raise ValueError('The target pane is no longer available; reopen the app menu')
+            validate_in_place_target(multiplexer, args.in_place)
         registry = Registry()
         if args.tool not in TOOLS:
             app = registry.resolve(args.tool)

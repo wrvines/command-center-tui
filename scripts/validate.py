@@ -23,7 +23,7 @@ def main():
     run([sys.executable, "-B", str(ROOT / "scripts/themes.py"), "--check"])
     for folder in (ROOT / "bin", ROOT / "lib", ROOT / "scripts", ROOT / "tests"):
         for source in folder.iterdir():
-            if source.is_file() and (source.suffix == ".py" or source.name in ("command-center", "cc-weather")):
+            if source.is_file() and (source.suffix == ".py" or source.name in ("command-center", "cc-weather", "cc-remote")):
                 compile(source.read_text(), str(source), "exec")
     for shell in [ROOT / "bin/cc-panel", ROOT / "bin/cc-shell", ROOT / "config/shell/bashrc",
                   *ROOT.glob("*.sh"), *(ROOT / "scripts").glob("*.sh")]:
@@ -54,10 +54,13 @@ def main():
     else:
         print("Ghostty checks skipped: not installed on this host (normal for remote Debian)")
     # Export to OPML loads Newsboat's config/feed list but performs no feed requests.
-    with tempfile.TemporaryDirectory(prefix="cc-newsboat-") as temp:
-        run(["newsboat", "-C", str(ROOT / "config/newsboat/config"), "-u",
-             str(ROOT / "config/newsboat/urls.example"), "-c", temp + "/cache.db", "-e"])
-    print("Newsboat config and feeds valid")
+    if shutil.which("newsboat"):
+        with tempfile.TemporaryDirectory(prefix="cc-newsboat-") as temp:
+            run(["newsboat", "-C", str(ROOT / "config/newsboat/config"), "-u",
+                 str(ROOT / "config/newsboat/urls.example"), "-c", temp + "/cache.db", "-e"])
+        print("Newsboat config and feeds valid")
+    else:
+        print("Newsboat checks skipped: not installed on this host (optional on server hubs)")
     tests = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"], cwd=ROOT)
     return tests.returncode
 

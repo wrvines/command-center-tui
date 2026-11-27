@@ -1,4 +1,5 @@
 """Public discovery indexes and an fzf picker; catalog text is never executable."""
+import base64
 import csv
 import html
 import io
@@ -341,13 +342,14 @@ def floating_menu_target():
     if not menu.get('is_floating'):
         return None
     recorded = menu.get('terminal_command') or ''
-    prefix = str(ROOT / 'bin/command-center') + ' apps --inline'
-    if not (recorded == prefix or recorded.startswith(prefix + ' ')):
+    launcher = str(ROOT / 'bin/command-center')
+    owned_prefixes = (launcher + ' apps --inline', launcher + ' hosts --inline')
+    if not any(recorded == prefix or recorded.startswith(prefix + ' ') for prefix in owned_prefixes):
         try:
             command = shlex.split(recorded)
         except ValueError:
             command = []
-        if command[:3] != [str(ROOT / 'bin/command-center'), 'apps', '--inline']:
+        if len(command) < 3 or command[0] != launcher or command[1] not in ('apps', 'hosts') or command[2] != '--inline':
             # An explicitly inline picker in a floating shell already owns its intended pane.
             return None
     targets = [pane for pane in panes if pane.get('tab_id') == menu['tab_id']
@@ -373,12 +375,195 @@ def app_actions(tool, origin=False):
     return actions
 
 
+def is_headless_ssh(system=None, environ=None):
+    system = system or sys.platform
+    env = os.environ if environ is None else environ
+    if system == 'darwin':
+        return False
+    if shutil.which('wslview', path=env.get('PATH', '')):
+        return False
+    if env.get('SSH_CONNECTION') or env.get('SSH_TTY'):
+        return True
+    return not env.get('DISPLAY') and not env.get('WAYLAND_DISPLAY')
+
+
 def open_url(url):
     url = safe_url(url)
     if not url:
         raise ValueError('This entry has no usable project URL')
+    if is_headless_ssh():
+        if sys.stdout.isatty():
+            encoded = base64.b64encode(url.encode('utf-8')).decode('ascii')
+            sys.stdout.write(f'\033]52;c;{encoded}\007')
+            sys.stdout.write(f'\nProject URL (copied to clipboard where supported):\n  \033]8;;{url}\033\\{url}\033]8;;\033\\\n')
+            sys.stdout.flush()
+            if sys.stdin.isatty():
+                input('\nPress Enter to return. ')
+        else:
+            print(url)
+        return
     program = 'open' if sys.platform == 'darwin' else 'wslview' if shutil.which('wslview') else 'xdg-open'
     subprocess.run([program, url], env=tool_env(), check=True)
+
+
+def launch_remote(host, tool, placement):
+    from cc_hosts import HostRegistry
+    registry = HostRegistry()
+    host_record, tool_record = registry.resolve_remote(host, tool)
+    tool_id = tool_record['id'] if tool_record else None
+    if placement == 'current':
+        argv = ['cc-remote', host_record['id']] + ([tool_id] if tool_id else [])
+        os.execve(str(ROOT / 'bin/cc-remote'), argv, tool_env())
+    if placement not in ('new', 'floating') or not os.environ.get('ZELLIJ'):
+        raise ValueError('Open the command center first to launch a new or floating pane')
+    command = [str(ROOT / 'bin/command-center'), 'remote', host_record['id']]
+    if tool_id:
+        command.append(tool_id)
+    command.append('--floating' if placement == 'floating' else '--tiled')
+    subprocess.run(command, env=tool_env(), check=True)
+
+
+def add_host_menu():
+    from cc_hosts import HostRegistry
+    registry = HostRegistry()
+    aliases = registry.ssh_config_aliases()
+    rows = [dict(name='Enter SSH target manually…', manual=True,
+                 description='Example: user@100.64.0.10 or an ~/.ssh/config alias')]
+    rows += [dict(name=alias, target=alias, description='Alias from ~/.ssh/config') for alias in aliases]
+    selected = choose(rows, 'Add remote host',
+                      header='Choose an ~/.ssh/config alias or enter a target manually · Esc: back')
+    if not selected:
+        return
+    if selected.get('manual'):
+        target = input('SSH target (alias or user@host): ').strip()
+        if not target:
+            return
+    else:
+        target = selected['target']
+    suggested_id = re.sub(r'[^a-z0-9_.-]', '-', target.split('@')[-1].casefold()).strip('._-') or 'server'
+    hid = input('Short host name [' + clean(suggested_id, 64) + ']: ').strip() or suggested_id
+    label = input('Display name [' + clean(hid, 160) + ']: ').strip() or hid
+    role = input('Role (optional, e.g. llm, media, games): ').strip()
+    default_tools = 'nvtop,btop' if role.casefold() == 'llm' else 'btop'
+    tools_text = input('Remote tools (comma-separated) [' + default_tools + ']: ').strip() or default_tools
+    tools = [item.strip() for item in tools_text.split(',') if item.strip()]
+    registry.add_host(hid, target, name=label, role=role, tools=tools)
+
+
+def add_host_tool_menu(host):
+    from cc_hosts import HostRegistry, PRESET_TOOLS
+    registry = HostRegistry()
+    rows = [dict(name='Custom remote command…', custom=True,
+                 description='Example: journalctl -u vllm -f')]
+    rows += [dict(name=name, tool=tool_key, argv=argv, auto_start=auto,
+                  description=('Auto-start monitor · ' if auto else 'On-demand tool · ') + ' '.join(argv))
+             for tool_key, (name, argv, auto) in PRESET_TOOLS.items()]
+    selected = choose(rows, 'Add remote tool', header='Host: ' + clean(host, 64) + ' · Esc: back')
+    if not selected:
+        return
+    if selected.get('custom'):
+        tool_key = input('Short tool name (e.g. vllm-logs): ').strip()
+        if not tool_key:
+            return
+        command = input('Remote command to run: ').strip()
+        if not command:
+            return
+        argv = shlex.split(command)
+        label = input('Display name [' + clean(tool_key, 160) + ']: ').strip() or tool_key
+        auto_reply = input('Auto-start when launching a profile? [y/N]: ').strip().casefold()
+        registry.add_tool(host, tool_key, argv=argv, name=label, auto_start=auto_reply in ('y', 'yes'))
+    else:
+        registry.add_tool(host, selected['tool'], argv=selected['argv'],
+                          name=selected['name'], auto_start=selected['auto_start'])
+
+
+def host_tools_menu(host, origin=False, pick=False):
+    from cc_hosts import HostRegistry
+    while True:
+        registry = HostRegistry()
+        record = registry.get(host)
+        rows = []
+        for tool_key, tool in sorted(record['tools'].items(), key=lambda item: item[1]['name'].casefold()):
+            mode = 'auto-start' if tool.get('auto_start') else 'on-demand'
+            rows.append(dict(name=tool['name'], tool=tool_key,
+                             description=f"{mode} · {shlex.join(tool['argv'])}"))
+        rows.append(dict(name='Shell', tool=None, shell=True,
+                         description='Interactive SSH shell on ' + record['target']))
+        if not pick:
+            rows += [
+                dict(name='Add remote tool…', add_tool=True),
+                dict(name='Remove remote tool…', remove_tool=True),
+                dict(name='Remove this host…', remove_host=True),
+            ]
+        header = (clean(record['name'], 160) + ' (' + clean(record['target'], 160) + ')' +
+                  (' · ' + clean(record['role'], 64) if record.get('role') else '') +
+                  '\nEnter: choose tool · Esc: back')
+        selected = choose(rows, record['id'], header=header)
+        if not selected:
+            return False
+        try:
+            if selected.get('add_tool'):
+                add_host_tool_menu(record['id'])
+                continue
+            if selected.get('remove_tool'):
+                removable = [dict(name=tool['name'], tool=tool_key, description=shlex.join(tool['argv']))
+                             for tool_key, tool in sorted(record['tools'].items())]
+                target_tool = choose(removable, 'Remove tool', header='Remove from ' + record['id'] + ' · Esc: back')
+                if target_tool:
+                    registry.remove_tool(record['id'], target_tool['tool'])
+                continue
+            if selected.get('remove_host'):
+                confirm = choose([dict(name='Back'), dict(name='Remove ' + record['id'], remove=True)],
+                                 'Remove host', header='Removes from hosts.json only; ~/.ssh/config is untouched.')
+                if confirm and confirm.get('remove'):
+                    registry.remove_host(record['id'])
+                    return False
+                continue
+            tool_id = selected.get('tool')
+            if pick:
+                return {'remote': {'host': record['id'], 'tool': tool_id}}
+            actions = app_actions(tool_id or 'shell', origin=origin)
+            actions.append(dict(name='Back'))
+            action = choose(actions, 'Remote action',
+                            header=clean(record['name'], 160) + ': ' + clean(selected['name'], 160))
+            if not action or 'action' not in action:
+                continue
+            if action['action'] == 'current' and origin:
+                return {'remote': {'host': record['id'], 'tool': tool_id}}
+            launch_remote(record['id'], tool_id, action['action'])
+            return True
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            choose([dict(name='Back')], 'Could not complete action', header=clean(str(error)))
+
+
+def hosts_menu(origin=False, pick=False):
+    from cc_hosts import HostRegistry
+    while True:
+        registry = HostRegistry()
+        rows = []
+        for record in registry.hosts():
+            tools = ', '.join(sorted(record['tools'])) or 'shell only'
+            parts = [record['target']]
+            if record.get('role'):
+                parts.append(record['role'])
+            parts.append(tools)
+            rows.append(dict(name=record['name'], id=record['id'], description=' · '.join(parts)))
+        if not pick:
+            rows.append(dict(name='Add remote host…', add=True,
+                             description='Import from ~/.ssh/config or enter an SSH target'))
+        selected = choose(rows, 'Remote servers',
+                          header='SSH-linked sibling servers · Enter: pick tool · Esc: back')
+        if not selected:
+            return False
+        try:
+            if selected.get('add'):
+                add_host_menu()
+                continue
+            result = host_tools_menu(selected['id'], origin=origin, pick=pick)
+            if result:
+                return result
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            choose([dict(name='Back')], 'Could not complete action', header=clean(str(error)))
 
 
 def install_formula(formula):
@@ -623,8 +808,17 @@ def apps_menu(pick=False, origin=False):
             rows = [row for row in rows if row.get('available')]
             rows += [dict(name='Shell', panel='shell', description='Open an ordinary shell in this pane'),
                      dict(name='Weather', panel='weather', description='Show the configured forecast, then a shell')]
+            from cc_hosts import HostRegistry
+            try:
+                if HostRegistry().hosts():
+                    rows.append(dict(name='Remote servers…', remotes=True,
+                                     description='Open an SSH tool or shell on a sibling server'))
+            except ValueError:
+                pass
         else:
-            rows += [dict(name='Add to apps…', add=True), dict(name='Search folders…', folders=True),
+            rows += [dict(name='Remote servers…', remotes=True,
+                          description='SSH tiles (nvtop, btop, shells) on sibling servers'),
+                     dict(name='Add to apps…', add=True), dict(name='Search folders…', folders=True),
                      dict(name='Restore hidden apps…', restore=True),
                      dict(name='Refresh discovery catalogs…', catalogs_refresh=True),
                      dict(name='Browse catalogs…', catalogs=True,
@@ -643,6 +837,16 @@ def apps_menu(pick=False, origin=False):
                 launch_app(selected['tool'], 'current')
                 return
             if selected.get('refresh'):
+                continue
+            if selected.get('remotes'):
+                result = hosts_menu(origin=origin, pick=pick)
+                if isinstance(result, dict) and 'remote' in result:
+                    if pick:
+                        launch_remote(result['remote']['host'], result['remote']['tool'], 'current')
+                        return
+                    return result
+                if result:
+                    return None
                 continue
             if selected.get('catalogs'):
                 result = catalogs_menu(origin=origin)

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Resilient SSH tile wrapper for multi-server command-center panels."""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from cc import ROOT, sanitize, tool_env
+from cc_hosts import HostRegistry, pane_title, ssh_command
+
+
+def parser():
+    p = argparse.ArgumentParser(description="Run a remote SSH tool or shell in a command-center tile.")
+    p.add_argument("host", help="Registered remote host name")
+    p.add_argument("tool", nargs="?", default=None, help="Remote tool name (default: interactive shell)")
+    p.add_argument("--title", help="Optional override for the pane title")
+    p.add_argument("--auto-retry", action="store_true", help="Automatically retry SSH connection loss every N seconds")
+    p.add_argument("--retry-seconds", type=int, default=5, help="Delay between automatic reconnect attempts (default: 5)")
+    p.add_argument("--no-prompt", action="store_true", help="Exit immediately on disconnect instead of showing recovery options")
+    p.add_argument("tool_args", nargs="*", help="Extra arguments passed to the remote tool (put -- before remote flags)")
+    return p
+
+
+def set_title(title):
+    if sys.stdout.isatty():
+        clean_title = sanitize(title).replace("\n", " ").replace("\t", " ").strip()[:80]
+        if clean_title:
+            sys.stdout.write(f"\033]2;{clean_title}\007")
+            sys.stdout.flush()
+
+
+def status_banner(host_record, tool_record, returncode):
+    name = sanitize(host_record["name"]).strip()
+    target = sanitize(host_record["target"]).strip()
+    label = sanitize(tool_record["name"] if tool_record else "shell").strip()
+    if returncode == 255:
+        return f"\n[cc-remote] Connection to {name} ({target}) was lost or refused."
+    if returncode == 127 and tool_record is not None:
+        return f"\n[cc-remote] Command '{label}' was not found on {name} ({target})."
+    return f"\n[cc-remote] {name}: {label} exited with status {returncode}."
+
+
+def main():
+    argv = sys.argv[1:]
+    trailing = []
+    if "--" in argv:
+        idx = argv.index("--")
+        argv, trailing = argv[:idx], argv[idx + 1:]
+    args = parser().parse_args(argv)
+    if args.retry_seconds < 1 or args.retry_seconds > 300:
+        raise ValueError("--retry-seconds must be between 1 and 300")
+    extra = [*args.tool_args, *trailing]
+    env = tool_env()
+    ssh_bin = shutil.which("ssh", path=env["PATH"])
+    if not ssh_bin:
+        raise ValueError("ssh is not installed on this host")
+    registry = HostRegistry(environ=env)
+    host_record, tool_record = registry.resolve_remote(args.host, args.tool)
+    cmd = ssh_command(host_record, tool_record, extra_args=extra, ssh_bin=ssh_bin)
+    title = args.title or pane_title(host_record, tool_record)
+    auto_retry = args.auto_retry
+    interactive = sys.stdin.isatty() and sys.stdout.isatty() and not args.no_prompt
+
+    while True:
+        set_title(title)
+        try:
+            result = subprocess.run(cmd, env=env)
+            code = result.returncode
+        except KeyboardInterrupt:
+            code = 130
+        if code == 0 or not interactive:
+            return code
+        print(status_banner(host_record, tool_record, code), flush=True)
+        if auto_retry and code == 255:
+            print(f"[cc-remote] Retrying in {args.retry_seconds}s... (press Ctrl+C for options)", flush=True)
+            try:
+                time.sleep(args.retry_seconds)
+                continue
+            except KeyboardInterrupt:
+                auto_retry = False
+                print("", flush=True)
+        try:
+            choice = input("Action: [Enter] Reconnect · [r] Auto-retry · [s] Local shell · [q] Close > ").strip().casefold()
+        except (EOFError, KeyboardInterrupt):
+            return code
+        if choice in ("", "enter", "c", "reconnect"):
+            continue
+        if choice in ("r", "retry", "auto"):
+            auto_retry = True
+            continue
+        if choice in ("s", "shell"):
+            os.execve(str(ROOT / "bin/cc-shell"), ["cc-shell"], env)
+        if choice in ("q", "quit", "exit"):
+            return code
+        # Any unrecognized input loops back to reconnect prompt cleanly? Better: treat unknown input as retry prompt.
+        print("Unrecognized choice; closing pane.", flush=True)
+        return code
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main() or 0)
+    except (ValueError, OSError) as error:
+        print("cc-remote: " + str(error), file=sys.stderr)
+        sys.exit(1)
