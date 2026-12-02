@@ -350,11 +350,14 @@ def main():
             print('PASS: cached app discovery, saved search folder, dynamic pane launch, persistent removal, restore')
             resources(process.pid, "agents and monitors suspended")
             initial_layout = action("dump-layout")
-            os.write(master, b"\x07\x10r")  # Ctrl-g, Ctrl-p, r: split right, return to Locked.
+            os.write(master, b"\x07\x10r")  # Ctrl-g, Ctrl-p, r: split right with unified App Picker/Store.
             wait_for(lambda: action("dump-layout") != initial_layout, "keyboard split")
+            wait_for(lambda: "Choose an app" in action("dump-screen"), "new split opens unified picker")
+            os.write(master, b"\x1b")  # Esc falls back cleanly to a scoped shell.
+            time.sleep(0.5)
             os.write(master, b"printf 'CC_SMOKE_OK\\n'\r")
             wait_for(lambda: "CC_SMOKE_OK" in action("dump-screen"), "shell input after keyboard split")
-            print("PASS: locked-mode input, leader shortcut, keyboard split")
+            print("PASS: locked-mode input, leader shortcut, split opens picker, Esc falls back to shell")
             def focused_title():
                 return next(pane["title"] for pane in json.loads(action("list-panes", "--json", "--all"))
                             if pane.get("is_focused") and not pane.get("is_plugin"))

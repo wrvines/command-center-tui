@@ -292,7 +292,8 @@ Start in locked mode: shortcuts go to the application in the focused pane. Press
 | --- | --- |
 | Open app / catalog menu | Ctrl+g, then a |
 | Select tab 1–5 | Ctrl+g, then 1–5 |
-| Split right / below | Ctrl+g, Ctrl+p, then r / d |
+| Split right / below (opens unified App Picker & Store; Esc → Shell) | Ctrl+g, Ctrl+p, then r / d (or n) |
+| Instant plain-shell split (skip picker) | Ctrl+g, Ctrl+p, then s |
 | Focus another pane | Ctrl+g, Ctrl+p, arrows; Enter to return to the application |
 | Resize panes | Ctrl+g, Ctrl+n, arrows or + / -; Enter when finished |
 | Move a pane | Ctrl+g, Ctrl+h, arrows; Enter when finished |

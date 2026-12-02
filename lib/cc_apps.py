@@ -1,4 +1,4 @@
-"""Host-local app discovery and saved argv launchers; scanning never runs candidates."""
+"""Host-local app discovery, favorites, categories, and saved argv launchers; scanning never runs candidates."""
 import fcntl
 import json
 import os
@@ -16,9 +16,26 @@ BUILTINS = {
     'btop': 'btop (compact)', 'abtop': 'abtop (AI agents)', 'newsboat': 'Newsboat',
     'lazygit': 'Lazygit', 'yazi': 'Yazi', 'lazydocker': 'Lazydocker', 'amp': 'Amp editor',
 }
+CATEGORIES = ('Monitoring', 'AI Agents', 'Dev & Files', 'Utilities')
+BUILTIN_CATEGORIES = {
+    'btop': 'Monitoring',
+    'abtop': 'Monitoring',
+    'hermes': 'AI Agents',
+    'opencode': 'AI Agents',
+    'pi': 'AI Agents',
+    'codex': 'AI Agents',
+    'lazygit': 'Dev & Files',
+    'yazi': 'Dev & Files',
+    'lazydocker': 'Dev & Files',
+    'amp': 'Dev & Files',
+    'newsboat': 'Utilities',
+}
+KNOWN_MONITOR_APPS = frozenset({'nvtop', 'htop', 'glances', 'nvitop', 'iotop', 'iftop', 'bandwhich', 'btm', 'bottom', 'ctop', 'gtop', 'zenith', 'atop'})
+KNOWN_DEV_APPS = frozenset({'gitui', 'tig', 'ranger', 'lf', 'nnn', 'mc', 'helix', 'hx', 'micro', 'nvim', 'vim', 'k9s', 'oxker', 'posting', 'atac', 'harlequin', 'rainfrog'})
 PANEL_TOOLS = ('shell', *BUILTINS, 'weather', 'logs', 'services')
 APP_ID = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9+_.@-]{0,127}\Z')
 FORMULA = re.compile(r'[a-z0-9][a-z0-9+_.@-]{0,199}\Z')
+REMOTE_FAV = re.compile(r'remote:[a-z0-9][a-z0-9_.-]{0,63}:[a-z0-9][a-z0-9+_.@-]{0,127}\Z')
 AUTO_EXCLUDE = {'tmux', 'zellij', 'screen', 'command-center', 'ccenter'}
 
 
@@ -28,14 +45,46 @@ def app_id(value):
     return value.casefold()
 
 
+def favorite_key(value):
+    if not isinstance(value, str) or not value:
+        raise ValueError('Favorite identifier must be non-empty text')
+    lowered = value.casefold()
+    if lowered.startswith('remote:'):
+        if not REMOTE_FAV.fullmatch(lowered):
+            raise ValueError('Remote favorite must have the form remote:HOST:TOOL')
+        return lowered
+    return app_id(value)
+
+
+def valid_category(value):
+    if not isinstance(value, str):
+        raise ValueError('Category must be text')
+    for category in CATEGORIES:
+        if category.casefold() == value.strip().casefold():
+            return category
+    raise ValueError('Choose a category from: ' + ', '.join(CATEGORIES))
+
+
+def default_category(tool):
+    key = tool.casefold()
+    if key in BUILTIN_CATEGORIES:
+        return BUILTIN_CATEGORIES[key]
+    if key in KNOWN_MONITOR_APPS:
+        return 'Monitoring'
+    if key in KNOWN_DEV_APPS:
+        return 'Dev & Files'
+    return 'Utilities'
+
+
 def executable(path):
     return Path(path).is_file() and os.access(path, os.X_OK)
 
 
 class Registry:
-    def __init__(self, config_dir=None, cache_dir=None, home=None, environ=None, system=None):
-        config, _, cache = paths()
+    def __init__(self, config_dir=None, cache_dir=None, home=None, environ=None, system=None, data_dir=None):
+        config, data, cache = paths()
         self.file = Path(config_dir or config) / 'apps.json'
+        self.data_dir = Path(data_dir or data)
         self.cache = Path(cache_dir or cache) / 'catalogs'
         self.home = Path(home or Path.home())
         self.env = dict(tool_env() if environ is None else environ)
@@ -55,6 +104,12 @@ class Registry:
             data.setdefault('uninstall', {})
             if not isinstance(data['uninstall'], dict):
                 raise ValueError('invalid uninstall commands')
+            data.setdefault('favorites', [])
+            if not isinstance(data['favorites'], list):
+                raise ValueError('invalid favorites list')
+            data.setdefault('categories', {})
+            if not isinstance(data['categories'], dict):
+                raise ValueError('invalid categories map')
             for key, app in data['apps'].items():
                 if app_id(key) != key or key in PANEL_TOOLS or not isinstance(app, dict):
                     raise ValueError('invalid saved app name')
@@ -65,6 +120,9 @@ class Registry:
                 name = app.get('name')
                 if not isinstance(name, str) or not name or len(name) > 160 or not name.isprintable():
                     raise ValueError('invalid display name')
+                managed_dir = app.get('managed_dir')
+                if managed_dir is not None and (not isinstance(managed_dir, str) or app_id(managed_dir) != managed_dir):
+                    raise ValueError('invalid managed app directory name')
             for key, argv in data['uninstall'].items():
                 app_id(key)
                 if (not isinstance(argv, list) or not argv or len(argv) > 256 or
@@ -74,9 +132,14 @@ class Registry:
                 raise ValueError('invalid search folder')
             for key in data['hidden']:
                 app_id(key)
+            for fav in data['favorites']:
+                favorite_key(fav)
+            for key, category in data['categories'].items():
+                app_id(key)
+                valid_category(category)
             return data
         except FileNotFoundError:
-            return dict(schema=1, apps={}, folders=[], hidden=[], uninstall={})
+            return dict(schema=1, apps={}, folders=[], hidden=[], uninstall={}, favorites=[], categories={})
         except (OSError, ValueError, TypeError, KeyError) as error:
             raise ValueError('Cannot read ' + str(self.file) + ': ' + str(error)) from error
 
@@ -96,6 +159,7 @@ class Registry:
                 temporary = Path(output.name)
                 output.write(payload)
             try:
+                temporary.chmod(0o600)
                 temporary.replace(self.file)
             finally:
                 temporary.unlink(missing_ok=True)
@@ -154,6 +218,8 @@ class Registry:
         data = self.settings()
         env = self.environment()
         found = self.executables()
+        favorites = set(data.get('favorites', []))
+        custom_categories = data.get('categories', {})
         apps = {}
         for tool, name in BUILTINS.items():
             path = shutil.which(tool, path=env['PATH'])
@@ -168,10 +234,24 @@ class Registry:
                                   description='Discovered from catalog · ' + found[tool])
         for tool, app in data['apps'].items():
             available = executable(app['argv'][0])
+            label_prefix = 'Managed app · ' if app.get('managed_dir') else 'Saved app · '
             apps[tool] = dict(app, tool=tool, builtin=False, available=available,
-                              description=('Saved app · ' if available else 'Unavailable · ') + app['argv'][0])
-        return sorted((app for key, app in apps.items() if include_hidden or key not in data['hidden']),
-                      key=lambda app: app['name'].casefold())
+                              description=(label_prefix if available else 'Unavailable · ') + app['argv'][0])
+        cat_order = {cat: idx for idx, cat in enumerate(CATEGORIES)}
+        result = []
+        for key, app in apps.items():
+            if not include_hidden and key in data['hidden']:
+                continue
+            cat = custom_categories.get(key) or default_category(key)
+            fav = key in favorites
+            app['category_name'] = cat
+            app['favorite'] = fav
+            app['category'] = '★ Favorites · ' + cat if fav else cat
+            result.append(app)
+        return sorted(
+            result,
+            key=lambda app: (0 if app['favorite'] else 1, cat_order.get(app['category_name'], 99), app['name'].casefold()),
+        )
 
     def resolve(self, tool):
         key = app_id(tool)
@@ -182,7 +262,7 @@ class Registry:
                 return app
         raise ValueError('Unknown installed app: ' + key + '. Use command-center apps to add its launcher.')
 
-    def register(self, tool, argv, name=None, replace=False, show=True):
+    def register(self, tool, argv, name=None, replace=False, show=True, managed_dir=None, source=None, category=None):
         key = app_id(tool)
         if key in PANEL_TOOLS:
             raise ValueError(key + ' already has a configured launcher')
@@ -191,6 +271,12 @@ class Registry:
         if not isinstance(label, str) or not label or len(label) > 160 or not label.isprintable():
             raise ValueError('Display names must be printable text under 161 characters')
         app = dict(name=label, argv=command)
+        if managed_dir is not None:
+            app['managed_dir'] = app_id(managed_dir)
+        if isinstance(source, dict):
+            app['source'] = source
+        chosen_category = valid_category(category) if category is not None else None
+
         def change(data):
             changed = key in data['apps'] and data['apps'][key]['argv'] != app['argv']
             if changed and not replace:
@@ -198,10 +284,53 @@ class Registry:
             if changed:
                 data['uninstall'].pop(key, None)
             data['apps'][key] = app
+            if chosen_category is not None:
+                data['categories'][key] = chosen_category
             if show:
                 data['hidden'] = [item for item in data['hidden'] if item != key]
         self._update(change)
         return key
+
+    def unregister(self, tool):
+        key = app_id(tool)
+
+        def change(data):
+            data['apps'].pop(key, None)
+            data['uninstall'].pop(key, None)
+            data['categories'].pop(key, None)
+            data['favorites'] = [item for item in data['favorites'] if item != key]
+            data['hidden'] = [item for item in data['hidden'] if item != key]
+
+        self._update(change)
+        return key
+
+    def pin(self, key):
+        fav = favorite_key(key)
+
+        def change(data):
+            if fav not in data['favorites']:
+                data['favorites'].append(fav)
+
+        self._update(change)
+        return fav
+
+    def unpin(self, key):
+        fav = favorite_key(key)
+        self._update(lambda data: data.update(favorites=[item for item in data['favorites'] if item != fav]))
+        return fav
+
+    def favorites(self):
+        return list(self.settings().get('favorites', []))
+
+    def set_category(self, tool, category):
+        key = app_id(tool)
+        cat = valid_category(category)
+
+        def change(data):
+            data['categories'][key] = cat
+
+        self._update(change)
+        return cat
 
     def _command(self, argv):
         if not isinstance(argv, list) or not argv or len(argv) > 256 or any(not isinstance(arg, str) or '\0' in arg for arg in argv):

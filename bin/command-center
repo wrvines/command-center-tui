@@ -50,6 +50,17 @@ def parser():
     for action in ("remove", "restore", "uninstall"):
         command = app_commands.add_parser(action)
         command.add_argument("tool")
+    for action in ("pin", "unpin"):
+        command = app_commands.add_parser(action, help="Pin or unpin a local app or remote:HOST:TOOL favorite")
+        command.add_argument("target")
+    set_cat = app_commands.add_parser("set-category", help="Assign an app to a display category")
+    set_cat.add_argument("tool")
+    set_cat.add_argument("category", help="Monitoring, AI Agents, Dev & Files, or Utilities")
+    gh_install = app_commands.add_parser("install-github", help="Install a GitHub release binary or clone a repo into managed apps/<name>/")
+    gh_install.add_argument("repo", help="GitHub URL or owner/repo")
+    gh_install.add_argument("--name", help="Managed folder and launcher name (default: repo name)")
+    gh_install.add_argument("--clone", action="store_true", help="Clone the repository instead of downloading a release binary")
+    gh_install.add_argument("--replace", action="store_true", help="Replace an existing managed app folder")
     for action in ("add-folder", "remove-folder"):
         command = app_commands.add_parser(action)
         command.add_argument("folder", type=Path)
@@ -344,6 +355,46 @@ def main():
                     print(cc_catalogs.clean(str(folder), 4096))
             elif action == 'uninstall':
                 cc_catalogs.uninstall_app(args.tool)
+            elif action == 'pin':
+                fav = registry.pin(args.target)
+                print('Pinned favorite: ' + fav)
+            elif action == 'unpin':
+                fav = registry.unpin(args.target)
+                print('Unpinned favorite: ' + fav)
+            elif action == 'set-category':
+                cat = registry.set_category(args.tool, args.category)
+                print(f"Category for {args.tool}: {cat}")
+            elif action == 'install-github':
+                from cc_store import (
+                    clone_github_repo,
+                    fetch_github_release,
+                    install_github_release,
+                    parse_github_repo,
+                    select_release_assets,
+                )
+                parsed = parse_github_repo(args.repo)
+                if not parsed:
+                    raise ValueError('Provide a GitHub HTTPS URL or owner/repo')
+                owner, repo = parsed
+                if args.clone:
+                    result = clone_github_repo(owner, repo, tool_name=args.name, replace=args.replace)
+                    print(f"Cloned {owner}/{repo} into {result['dir']}")
+                    if result['executables']:
+                        print("Discovered executables: " + ", ".join(str(p) for p in result['executables']))
+                else:
+                    release = fetch_github_release(owner, repo)
+                    assets = select_release_assets(release['assets'])
+                    if not assets:
+                        raise ValueError(f"No matching release binary found for {owner}/{repo} ({release['tag']}); retry with --clone")
+                    result = install_github_release(owner, repo, assets[0], tool_name=args.name, replace=args.replace)
+                    if result['executables'] and result['name'] not in TOOLS:
+                        registry.register(
+                            result['name'], [str(result['executables'][0])],
+                            name=args.name or result['name'], replace=True,
+                            managed_dir=result['name'],
+                            source={'kind': 'github-release', 'repo': f'{owner}/{repo}', 'tag': release['tag']},
+                        )
+                    print(f"Installed {owner}/{repo} ({release['tag']}) into {result['dir']}")
             return 0
         listing = args.list
         if not listing and os.environ.get("ZELLIJ") and not args.inline and not (args.action == "apps" and args.pick):

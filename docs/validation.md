@@ -1,5 +1,17 @@
 # Validation record
 
+## Phase 3: New-tile App Picker, Favorites/Categories, and Organized App Store — December 2, 2026
+
+Implemented `lib/cc_store.py` (organized per-app GitHub Release binary and shallow `git clone` installs confined strictly under `~/.local/share/command-center/apps/<name>/`, arch/OS asset ranking, path-traversal/symlink/zip-bomb archive validation, hook-disabled clones without auto-executing build scripts, and confined managed-directory uninstall), extended `lib/cc_apps.py` (backward-compatible `favorites` for local apps + `remote:HOST:TOOL`, `categories` sorting, and `managed_dir`), rebound Zellij split shortcuts (`Ctrl+g, Ctrl+p, r / d / n` → `Run "{{CC_PANEL}}" "apps"`, `s` → `NewPane`), added `Browse catalogs / App Store…` directly to the unified picker (`apps --pick`) with `Shell` pinned at top, wired CLI commands (`apps pin/unpin/set-category/install-github`), and updated `scripts/smoke.py`.
+
+Validated locally on macOS (without local Zellij installed):
+- `python3 -B scripts/themes.py --check` passed.
+- Python bytecode compilation passed across `bin/`, `lib/`, `scripts/`, and `tests/`.
+- `bash -n` and `zsh -n` passed on all shell helpers, hooks, and installers.
+- Full behavior suite passed all **119 tests** (`python3 -B -m unittest discover -s tests`), including 7 new Phase 3 tests in `tests/test_store.py` covering favorites pinning/sorting, remote favorites in the unified picker, category defaults/overrides, Zellij split keybind rendering, GitHub URL parsing and Linux `x86_64`/`arm64` asset ranking, tar/zip traversal and symlink rejection, end-to-end managed release install + clean directory uninstall, and safe repo cloning with README extraction.
+- `git diff --check` passed.
+- Native Zellij config parsing and real PTY smoke checks (`scripts/smoke.py`) run on Linux/macOS GitHub Actions CI and on the Debian/Ubuntu AI hub server.
+
 ## Phase 2: Smart workspace profiles and auto-start monitoring — December 1, 2026
 
 Implemented `lib/cc_profiles.py` (`profiles.json` registry, timestamped `0600` backups under `profiles/backups/`, smart KDL leaf-pane scanner/normalizer, `/usr/bin/env` unwrapping, transient floating-menu omission, recognized foreground shell app capture, monitoring `auto_start` vs. remembered `suspended` classification, and `--review` override hook), wired `ccenter --profile` / `-p`, `ccenter profile` (`profiles`) CLI subcommands, EXITED-session reboot into saved profiles (while live sessions always reattach and `reset` stays independent), `CC_THEME` capture/restoration, and the `Profiles…` interactive menu inside `ccenter apps`.

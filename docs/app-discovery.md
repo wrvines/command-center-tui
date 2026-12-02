@@ -53,6 +53,28 @@ command-center apps uninstall my-tool
 
 The registry is private: `~/.config/command-center/apps.json` on macOS; `$XDG_CONFIG_HOME/command-center/apps.json` on Linux/WSL (default `~/.config/command-center/apps.json`). `COMMAND_CENTER_HOME` redirects it to `config/apps.json` for isolated checks. Updates are atomic, file permissions are private, and invalid settings are reported without being overwritten. Normal app scans do not edit shell startup files or install packages.
 
+## Favorites, categories, and organized GitHub store installs
+
+The app picker displays a single searchable list grouped with **★ Favorites** pinned at the top (supporting both local apps and pinned remote tools such as `remote:llm:nvtop`), followed by **Monitoring**, **AI Agents**, **Dev & Files**, and **Utilities**. Select any app or remote tool in the menu to pin/unpin it or change its category, or use the CLI:
+
+```sh
+ccenter apps pin btop
+ccenter apps pin remote:llm:nvtop
+ccenter apps unpin remote:llm:nvtop
+ccenter apps set-category my-tool Monitoring
+```
+
+For GitHub-hosted tools found in any catalog (or via CLI), Command Center can install into an isolated managed directory under `~/.local/share/command-center/apps/<name>/` (or `~/Library/Application Support/command-center/apps/<name>/` on macOS):
+
+- **Install GitHub Release binary…** fetches the latest release, matches your OS/architecture (`x86_64` / `arm64`), safely unpacks the archive into its own folder after confirmation, registers the executable, and offers **Launch now**.
+- **Clone GitHub repo into app folder…** shallow-clones the repository with hooks disabled, previews its README without running build scripts automatically, and lets you open a shell in that folder or register an executable.
+- **Uninstall…** on a managed app removes only its dedicated folder inside `~/.local/share/command-center/apps/` after confirmation and unregisters its launcher.
+
+```sh
+ccenter apps install-github owner/repo
+ccenter apps install-github https://github.com/owner/repo --clone
+```
+
 ## Local and remote hosts
 
 Discovery, registrations, and uninstall commands belong to the machine running Command Center. An SSH connection does not share installed programs or their registry. Install an app on the server when it needs access to server processes or local session files. For example, remote agent monitoring needs a remote abtop instance. Multi-host aggregation is a separate roadmap item.

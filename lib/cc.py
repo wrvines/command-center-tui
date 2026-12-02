@@ -96,6 +96,7 @@ def zellij_config_content(system=None, theme="command-center"):
     content = source.read_text().replace('default_shell "/bin/zsh"',
                                          'default_shell ' + kdl_string(ROOT / "bin/cc-shell"))
     content = content.replace('"{{CC_LAUNCHER}}"', kdl_string(ROOT / "bin/command-center"))
+    content = content.replace('"{{CC_PANEL}}"', kdl_string(ROOT / "bin/cc-panel"))
     if theme == "oh-my-pi":
         content = content.replace('theme "command-center"', 'theme "oh-my-pi"')
         content += "\n" + (ROOT / "config/zellij/themes/oh-my-pi.kdl").read_text()

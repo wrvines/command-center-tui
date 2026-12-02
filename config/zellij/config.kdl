@@ -56,9 +56,25 @@ keybinds {
         bind "Esc" "Enter" { SwitchToMode "Locked"; }
     }
     pane {
-        bind "n" { NewPane; SwitchToMode "Locked"; }
-        bind "d" { NewPane "Down"; SwitchToMode "Locked"; }
-        bind "r" { NewPane "Right"; SwitchToMode "Locked"; }
+        // New splits open the unified App Picker & Store (Shell at top, Esc -> Shell).
+        bind "n" {
+            Run "{{CC_PANEL}}" "apps"
+            SwitchToMode "Locked"
+        }
+        bind "d" {
+            Run "{{CC_PANEL}}" "apps" {
+                direction "Down"
+            }
+            SwitchToMode "Locked"
+        }
+        bind "r" {
+            Run "{{CC_PANEL}}" "apps" {
+                direction "Right"
+            }
+            SwitchToMode "Locked"
+        }
+        // Instant plain-shell split without opening the picker.
+        bind "s" { NewPane; SwitchToMode "Locked"; }
         bind "x" { CloseFocus; SwitchToMode "Locked"; }
         bind "f" { ToggleFocusFullscreen; SwitchToMode "Locked"; }
         bind "w" { ToggleFloatingPanes; SwitchToMode "Locked"; }

@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from cc import ROOT, paths, sanitize, tool_env
-from cc_apps import BUILTINS, PANEL_TOOLS, Registry
+from cc_apps import BUILTINS, CATEGORIES, PANEL_TOOLS, Registry, app_id, favorite_key
 
 SOURCES = {
     'terminal-trove': {
@@ -523,11 +523,22 @@ def host_tools_menu(host, origin=False, pick=False):
             tool_id = selected.get('tool')
             if pick:
                 return {'remote': {'host': record['id'], 'tool': tool_id}}
+            app_reg = Registry()
+            fav_id = 'remote:' + record['id'] + ':' + (tool_id or 'shell')
+            is_fav = fav_id in app_reg.favorites()
             actions = app_actions(tool_id or 'shell', origin=origin)
+            actions.append(dict(name='Unpin from favorites' if is_fav else 'Pin to favorites',
+                                action='unpin' if is_fav else 'pin'))
             actions.append(dict(name='Back'))
             action = choose(actions, 'Remote action',
                             header=clean(record['name'], 160) + ': ' + clean(selected['name'], 160))
             if not action or 'action' not in action:
+                continue
+            if action['action'] == 'pin':
+                app_reg.pin(fav_id)
+                continue
+            if action['action'] == 'unpin':
+                app_reg.unpin(fav_id)
                 continue
             if action['action'] == 'current' and origin:
                 return {'remote': {'host': record['id'], 'tool': tool_id}}
@@ -810,10 +821,154 @@ def restore_apps_menu():
         registry.restore(selected['tool'])
 
 
+def install_github_release_menu(owner, repo, display_name='', origin=False, pick=False):
+    from cc_store import (
+        fetch_github_release,
+        install_github_release,
+        managed_app_dir,
+        select_release_assets,
+    )
+    print(f'Checking GitHub releases for {owner}/{repo}…', flush=True)
+    release = fetch_github_release(owner, repo)
+    assets = select_release_assets(release['assets'])
+    if not assets:
+        choose([dict(name='Back')], 'No matching release binary',
+               header=f"No prebuilt binary matched this OS/architecture in {owner}/{repo} ({release['tag']}).\n"
+                      "Try 'Clone GitHub repo into app folder…' or open the project page.")
+        return False
+    rows = [dict(name=asset['name'], asset=asset,
+                 description=f"{asset['size'] // 1024} KiB · {release['tag']}") for asset in assets]
+    picked = choose(rows, 'Release asset',
+                    header=f"{owner}/{repo} {release['tag']} · Choose asset to install into managed app folder · Esc: back")
+    if not picked:
+        return False
+    asset = picked['asset']
+    tool_key = re.sub(r'[^a-z0-9+_.@-]', '-', (display_name or repo).casefold()).strip('-._@+') or app_id(repo)
+    dest = managed_app_dir(tool_key)
+    replace = dest.exists()
+    confirm = choose(
+        [dict(name='Back'), dict(name=('Replace ' if replace else 'Install ') + tool_key, install=True)],
+        'Confirm GitHub install',
+        header=f"Asset: {asset['name']}\nURL: {asset['url']}\nFolder: {dest}",
+    )
+    if not confirm or not confirm.get('install'):
+        return False
+    print(f"Downloading and unpacking into {dest}…", flush=True)
+    installed = install_github_release(owner, repo, asset, tool_name=tool_key, replace=replace)
+    candidates = installed['executables']
+    if not candidates:
+        input(f"\nUnpacked to {dest}, but no executable was detected. Press Enter to return. ")
+        return False
+    if len(candidates) == 1:
+        chosen_exec = candidates[0]
+    else:
+        exec_rows = [dict(name=path.name, path=path, description=str(path)) for path in candidates]
+        chosen = choose(exec_rows, 'Choose executable', header='Select the binary to register in apps · Esc: skip')
+        if not chosen:
+            return False
+        chosen_exec = chosen['path']
+    registry = Registry()
+    reg_key = tool_key if tool_key not in PANEL_TOOLS else chosen_exec.name.casefold()
+    if reg_key in PANEL_TOOLS:
+        registry.restore(reg_key)
+    else:
+        registry.register(
+            reg_key,
+            [str(chosen_exec)],
+            name=clean(display_name or reg_key, 160),
+            replace=True,
+            managed_dir=installed['name'],
+            source={'kind': 'github-release', 'repo': f'{owner}/{repo}', 'tag': release['tag']},
+        )
+    print(f"Installed '{reg_key}' in {dest}", flush=True)
+    if pick:
+        launch_now = choose([dict(name='Launch now in this pane', launch=True), dict(name='Back to store')],
+                            'Installed ' + reg_key, header=str(chosen_exec))
+        if launch_now and launch_now.get('launch'):
+            return reg_key
+        return False
+    if origin:
+        launch_now = choose([dict(name='Open in current pane', launch=True), dict(name='Back to store')],
+                            'Installed ' + reg_key, header=str(chosen_exec))
+        if launch_now and launch_now.get('launch'):
+            return reg_key
+        return False
+    input('\nInstallation finished. Press Enter to return to the store. ')
+    return False
+
+
+def clone_github_repo_menu(owner, repo, display_name='', origin=False, pick=False):
+    from cc_store import clone_github_repo, managed_app_dir
+    tool_key = re.sub(r'[^a-z0-9+_.@-]', '-', (display_name or repo).casefold()).strip('-._@+') or app_id(repo)
+    dest = managed_app_dir(tool_key)
+    replace = dest.exists()
+    confirm = choose(
+        [dict(name='Back'), dict(name=('Re-clone into ' if replace else 'Clone into ') + str(dest), clone=True)],
+        'Clone GitHub repository',
+        header=f"Repo: https://github.com/{owner}/{repo}.git\nFolder: {dest}\nNo build or install scripts are run automatically.",
+    )
+    if not confirm or not confirm.get('clone'):
+        return False
+    print(f"Cloning {owner}/{repo} into {dest}…", flush=True)
+    cloned = clone_github_repo(owner, repo, tool_name=tool_key, replace=replace)
+    if cloned['readme']:
+        print('\n--- README preview ---\n' + cloned['readme'][:1200] + '\n--- end preview ---\n', flush=True)
+    actions = []
+    if cloned['executables']:
+        actions.append(dict(name='Register discovered executable in apps…', action='register',
+                            description=str(cloned['executables'][0])))
+    actions.append(dict(name='Open shell in ' + str(dest) + ' (build/inspect)', action='shell'))
+    actions.append(dict(name='Done (keep folder for later)', action='done'))
+    next_step = choose(actions, 'Cloned ' + tool_key, header='Folder: ' + str(dest))
+    if not next_step:
+        return False
+    if next_step.get('action') == 'register':
+        if len(cloned['executables']) == 1:
+            chosen_exec = cloned['executables'][0]
+        else:
+            exec_rows = [dict(name=p.name, path=p, description=str(p)) for p in cloned['executables']]
+            chosen = choose(exec_rows, 'Choose executable', header='Select executable to register')
+            if not chosen:
+                return False
+            chosen_exec = chosen['path']
+        registry = Registry()
+        if tool_key not in PANEL_TOOLS:
+            registry.register(
+                tool_key, [str(chosen_exec)], name=clean(display_name or tool_key, 160), replace=True,
+                managed_dir=cloned['name'], source={'kind': 'github-repo', 'repo': f'{owner}/{repo}'},
+            )
+            if pick or origin:
+                launch_now = choose([dict(name='Launch now in this pane' if pick else 'Open in current pane', launch=True),
+                                     dict(name='Back to store')], 'Registered ' + tool_key)
+                if launch_now and launch_now.get('launch'):
+                    return tool_key
+    elif next_step.get('action') == 'shell':
+        if os.environ.get('ZELLIJ'):
+            subprocess.run([str(ROOT / 'bin/command-center'), 'pane', 'shell', '--cwd', str(dest)],
+                           env=tool_env(), check=True)
+        else:
+            os.chdir(dest)
+            os.execve(str(ROOT / 'bin/cc-shell'), ['cc-shell'], tool_env())
+    return False
+
+
 def uninstall_app(tool):
+    from cc_store import managed_app_dir, remove_managed_app_dir
     registry = Registry()
     app = registry.resolve(tool)
     tool = app['tool']
+    if app.get('managed_dir'):
+        folder = managed_app_dir(app['managed_dir'])
+        confirm = choose(
+            [dict(name='Back'), dict(name='Uninstall ' + app['name'] + ' (remove app folder)', uninstall=True)],
+            'Uninstall managed app',
+            header=f"Folder: {folder}\nThis removes the app's managed directory and unregisters its launcher.",
+        )
+        if confirm and confirm.get('uninstall'):
+            remove_managed_app_dir(app['managed_dir'])
+            registry.unregister(tool)
+            input('\nManaged app removed. Press Enter to return to apps. ')
+        return
     command = registry.settings()['uninstall'].get(tool)
     if command:
         confirm = choose([dict(name='Back'), dict(name='Uninstall ' + app['name'], uninstall=True)],
@@ -845,38 +1000,56 @@ def uninstall_app(tool):
     input('\nPackage uninstalled. Press Enter to return to apps. ')
 
 
-def selected_entry(row, source, origin=False):
+def selected_entry(row, source, origin=False, pick=False):
+    from cc_store import parse_github_repo
     tool = configured_app(row)
-    actions = app_actions(tool, origin=origin)
+    actions = app_actions(tool, origin=origin) if not pick else (
+        [dict(name='Launch in this pane', action='current')] if tool else []
+    )
     if not tool:
         actions.append(dict(name='Add to apps…', action='add'))
+    gh = parse_github_repo(row.get('url', ''))
     if source == 'homebrew':
         actions.append(dict(name='Install with Homebrew…', action='install'))
     else:
         actions.append(dict(name='Search Homebrew for this name', action='search'))
+    if gh:
+        actions.append(dict(name='Install GitHub Release binary…', action='gh-release',
+                            description=f"Downloads {gh[0]}/{gh[1]} into managed apps folder"))
+        actions.append(dict(name='Clone GitHub repo into app folder…', action='gh-clone',
+                            description=f"Clones {gh[0]}/{gh[1]} without running build scripts"))
     actions += [dict(name='Open project / formula page in browser', action='web'), dict(name='Back to results')]
     header = clean(row['name']) + '\n' + clean(row.get('description', ''), 500) + '\n' + row.get('url', '')
     selected = choose(actions, 'Action', header=header)
     if not selected or 'action' not in selected:
         return False
     action = selected['action']
-    if action == 'current' and origin:
+    if action == 'current' and (origin or pick):
         return tool
     if action in ('new', 'floating', 'current'):
         launch_app(tool, action)
         return True
     if action == 'install':
         install_formula(row['formula'])
+        if pick or origin:
+            installed = configured_app(row)
+            if installed:
+                return installed
+    elif action == 'gh-release' and gh:
+        return install_github_release_menu(gh[0], gh[1], display_name=row['name'], origin=origin, pick=pick)
+    elif action == 'gh-clone' and gh:
+        return clone_github_repo_menu(gh[0], gh[1], display_name=row['name'], origin=origin, pick=pick)
     elif action == 'add':
         add_app_menu(query=row['name'])
     elif action == 'web':
         open_url(row['url'])
     elif action == 'search':
-        return browse_source('homebrew', query=row['name'], name_search=True, origin=origin)
+        extra = {'pick': True} if pick else {}
+        return browse_source('homebrew', query=row['name'], name_search=True, origin=origin, **extra)
     return False
 
 
-def browse_source(source, query='', refresh=False, name_search=False, origin=False):
+def browse_source(source, query='', refresh=False, name_search=False, origin=False, pick=False):
     while True:
         try:
             print('Loading ' + SOURCES[source]['name'] + '…', flush=True)
@@ -909,7 +1082,7 @@ def browse_source(source, query='', refresh=False, name_search=False, origin=Fal
                 refresh = True
                 break
             try:
-                result = selected_entry(selected, source, origin=origin)
+                result = selected_entry(selected, source, origin=origin, pick=pick)
                 if result:
                     return result
             except (ValueError, OSError, subprocess.SubprocessError) as error:
@@ -925,50 +1098,108 @@ def catalog_page(source):
     }[source]
 
 
-def catalogs_menu(origin=False):
+def catalogs_menu(origin=False, pick=False):
     rows = [dict(meta, source=source) for source, meta in SOURCES.items()]
     while True:
         selected = choose(rows, 'Choose catalog', header='Pick a source, then type to search its tools · Esc: back')
         if not selected:
             return False
-        result = browse_source(selected['source'], origin=origin)
+        result = browse_source(selected['source'], origin=origin, pick=pick)
         if result:
             return result
+
+
+def _pinned_remote_rows(registry):
+    """Build favorite picker rows for pinned remote tools (`remote:HOST:TOOL`)."""
+    favorites = [fav for fav in registry.favorites() if fav.startswith('remote:')]
+    if not favorites:
+        return []
+    from cc_hosts import HostRegistry
+    try:
+        host_reg = HostRegistry()
+    except ValueError:
+        return []
+    rows = []
+    for fav in favorites:
+        _, rhost, rtool = fav.split(':', 2)
+        try:
+            host_rec, tool_rec = host_reg.resolve_remote(rhost, None if rtool == 'shell' else rtool)
+        except ValueError:
+            continue
+        tool_label = tool_rec['name'] if tool_rec else 'Shell'
+        rows.append(dict(
+            name=f"{host_rec['id']}: {tool_label}",
+            description=f"SSH · {host_rec['target']}",
+            category='★ Favorites · Remote Servers',
+            remote_fav=dict(host=host_rec['id'], tool=None if rtool == 'shell' else tool_rec['id'], fav_key=fav),
+        ))
+    return rows
 
 
 def apps_menu(pick=False, origin=False):
     query = ''
     while True:
         registry = Registry()
-        rows = registry.applications()
+        app_rows = registry.applications()
+        remote_favs = _pinned_remote_rows(registry)
         if pick:
-            rows = [row for row in rows if row.get('available')]
-            rows += [dict(name='Shell', panel='shell', description='Open an ordinary shell in this pane'),
-                     dict(name='Weather', panel='weather', description='Show the configured forecast, then a shell')]
+            available = [row for row in app_rows if row.get('available')]
+            fav_local = [row for row in available if row.get('favorite')]
+            other_local = [row for row in available if not row.get('favorite')]
+            rows = [dict(name='Shell', panel='shell', category='Shell',
+                         description='Open an ordinary shell in this pane')]
+            rows += fav_local + remote_favs + other_local
             from cc_hosts import HostRegistry
             try:
                 if HostRegistry().hosts():
-                    rows.append(dict(name='Remote servers…', remotes=True,
+                    rows.append(dict(name='Remote servers…', remotes=True, category='Remote Servers',
                                      description='Open an SSH tool or shell on a sibling server'))
             except ValueError:
                 pass
+            rows += [
+                dict(name='Weather', panel='weather', category='Utilities',
+                     description='Show the configured forecast, then a shell'),
+                dict(name='Browse catalogs / App Store…', catalogs=True, category='App Store',
+                     description='Terminal Trove · Awesome TUIs · Awesome CLI · Homebrew · GitHub'),
+            ]
         else:
-            rows += [dict(name='Remote servers…', remotes=True,
+            fav_local = [row for row in app_rows if row.get('favorite')]
+            other_local = [row for row in app_rows if not row.get('favorite')]
+            rows = fav_local + remote_favs + other_local
+            rows += [dict(name='Remote servers…', remotes=True, category='Remote Servers',
                           description='SSH tiles (nvtop, btop, shells) on sibling servers'),
-                     dict(name='Profiles…', profiles=True,
+                     dict(name='Profiles…', profiles=True, category='Workspace',
                           description='Save, update, or set default workspace profiles'),
-                     dict(name='Add to apps…', add=True), dict(name='Search folders…', folders=True),
-                     dict(name='Restore hidden apps…', restore=True),
-                     dict(name='Refresh discovery catalogs…', catalogs_refresh=True),
-                     dict(name='Browse catalogs…', catalogs=True,
-                          description='Terminal Trove · Awesome TUIs · Awesome CLI/TUI Apps · Homebrew')]
+                     dict(name='Browse catalogs / App Store…', catalogs=True, category='App Store',
+                          description='Terminal Trove · Awesome TUIs · Awesome CLI/TUI Apps · Homebrew · GitHub'),
+                     dict(name='Add to apps…', add=True, category='Manage'),
+                     dict(name='Search folders…', folders=True, category='Manage'),
+                     dict(name='Restore hidden apps…', restore=True, category='Manage'),
+                     dict(name='Refresh discovery catalogs…', catalogs_refresh=True, category='Manage')]
         selected = choose(rows, 'Choose an app' if pick else 'Apps', query=query, refresh=True,
                           header=('Enter: use this pane · Ctrl+R: rescan · Esc: shell' if pick else
-                                  'Installed and saved apps · Ctrl+R: rescan · Esc: close'))
+                                  'Installed and saved apps · Type app or category · Ctrl+R: rescan · Esc: close'))
         if not selected:
             return
         query = selected.pop('_query', query)
         try:
+            if selected.get('remote_fav'):
+                rf = selected['remote_fav']
+                if pick:
+                    launch_remote(rf['host'], rf['tool'], 'current')
+                    return
+                actions = app_actions(rf['tool'] or 'shell', origin=origin)
+                actions += [dict(name='Unpin from favorites', action='unpin'), dict(name='Back')]
+                action = choose(actions, 'Remote favorite', header=clean(selected['name'], 160))
+                if not action or 'action' not in action:
+                    continue
+                if action['action'] == 'unpin':
+                    registry.unpin(rf['fav_key'])
+                    continue
+                if action['action'] == 'current' and origin:
+                    return {'remote': {'host': rf['host'], 'tool': rf['tool']}}
+                launch_remote(rf['host'], rf['tool'], action['action'])
+                return
             if pick and selected.get('panel') in ('shell', 'weather'):
                 command = str(ROOT / 'bin/cc-panel')
                 os.execve(command, [command, selected['panel']], registry.environment())
@@ -991,8 +1222,11 @@ def apps_menu(pick=False, origin=False):
                 profiles_menu()
                 continue
             if selected.get('catalogs'):
-                result = catalogs_menu(origin=origin)
+                result = catalogs_menu(origin=origin, pick=pick)
                 if result:
+                    if pick and isinstance(result, str):
+                        launch_app(result, 'current')
+                        return
                     return result if isinstance(result, str) else None
                 continue
             if selected.get('add'):
@@ -1014,16 +1248,31 @@ def apps_menu(pick=False, origin=False):
                 input('Catalog refresh finished. Press Enter to return to apps. ')
                 continue
             actions = app_actions(selected['tool'], origin=origin) if selected.get('available') else []
+            is_fav = bool(selected.get('favorite'))
+            actions.append(dict(name='Unpin from favorites' if is_fav else 'Pin to favorites',
+                                action='unpin' if is_fav else 'pin'))
+            actions.append(dict(name='Set category…', action='category',
+                                description='Current: ' + clean(selected.get('category_name', 'Utilities'), 64)))
             actions += [dict(name='Remove from apps (keep installed files)', action='remove')]
             if selected.get('available'):
                 actions.append(dict(name='Uninstall…', action='uninstall'))
-                actions.append(dict(name='Set uninstall command…', action='set-uninstall'))
+                if not selected.get('managed_dir'):
+                    actions.append(dict(name='Set uninstall command…', action='set-uninstall'))
             actions.append(dict(name='Back'))
             action = choose(actions, 'App', header=clean(selected['name'], 160) + '\n' +
                             clean(shlex.join(selected['argv']), 500))
             if not action or 'action' not in action:
                 continue
-            if action['action'] == 'current' and origin:
+            if action['action'] == 'pin':
+                registry.pin(selected['tool'])
+            elif action['action'] == 'unpin':
+                registry.unpin(selected['tool'])
+            elif action['action'] == 'category':
+                cat_rows = [dict(name=cat, category=cat) for cat in CATEGORIES]
+                picked_cat = choose(cat_rows, 'Category', header='Set category for ' + clean(selected['name'], 160))
+                if picked_cat:
+                    registry.set_category(selected['tool'], picked_cat['category'])
+            elif action['action'] == 'current' and origin:
                 return selected['tool']
             elif action['action'] == 'remove':
                 registry.remove(selected['tool'])

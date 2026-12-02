@@ -20,17 +20,16 @@ The data layer (`hosts.json`, `apps.json`, `profiles/`) stays lightweight and st
   - Live profile save/update (`ccenter profile save <name> [--update] [--review] [--default]`), interactive `ccenter profiles` menu (also accessible via **Ctrl+g → a → Profiles…**), and timestamped backups before every update or delete.
   - Smart pane normalization and classification: monitoring tiles (local & remote `auto_start: true` tools) auto-start live; agents/interactive tools stay remembered & suspended; recognized tools typed directly inside shells are captured while ad-hoc shell commands stay clean shells; active theme and pane working directories are preserved.
   - Shared default session (`ccenter`) seeded by your default profile, dedicated per-profile sessions (`ccenter --profile NAME` → `cc-NAME`), and clean EXITED-session reboot into saved profiles after server restarts while live sessions always reattach. See [smart profiles](profiles.md).
+- **Phase 3 — New-tile App Picker, Favorites/Categories & Organized App Store**:
+  - New splits (`Ctrl+g, Ctrl+p, r / d / n`) open the unified **App Picker + App Store** directly (with **Shell** pinned at the top and `Esc` falling back to a scoped shell), plus `Ctrl+g, Ctrl+p, s` for an instant plain-shell split.
+  - Single searchable fzf list sorted by group (`★ Favorites` pinned at top for both local apps and remote tools such as `remote:llm:nvtop`, followed by *Monitoring*, *AI Agents*, *Dev & Files*, *Utilities*, *Remote Servers*, *Profiles*, and *Browse catalogs / App Store…*).
+  - Organized per-app installs under `~/.local/share/command-center/apps/<name>/` ([lib/cc_store.py](../lib/cc_store.py)): Homebrew alongside arch-matched **GitHub Release binary** downloads (confirmed, safely extracted, registered with **Launch now**) and **GitHub repo clones** (with README preview and shell option, never auto-running build scripts), plus clean managed-folder removal on Uninstall.
 
 ## Planned, not implemented
 
-### Phase 3 — New-tile App Picker, Favorites/Categories & Organized App Store
-1. **New splits open the Picker/Store by default**: Rebind split shortcuts (`Ctrl+g, Ctrl+p, r / d / n`) to launch the unified App Picker & Store immediately (with **Shell** pinned at the top and `Esc` falling back to an ordinary shell), plus `Ctrl+g, Ctrl+p, s` for an instant plain-shell split.
-2. **Pinned favorites & category grouping**: Upgrade `apps.json` (backward-compatible) to a single searchable fzf list sorted by group (`★ Favorites` pinned at top including local apps and pinned remote tools, followed by *Monitoring*, *AI Agents*, *Remote Servers*, *Dev & Files*, *Utilities*, plus *Browse App Store…* / *Profiles…*).
-3. **Organized per-app store installs (`~/.local/share/command-center/apps/<name>/`)**: Keep Homebrew alongside two GitHub install paths — arch-matched **GitHub Release binaries** (confirmed before download, safely extracted, registered with **Launch now**) and **GitHub repo clones** (with README/shell inspection, never auto-running untrusted build scripts) — plus clean folder removal on Uninstall.
-
 ### Phase 4 — Rich Custom TUIs & Unified 4-Server Overview
-4. **Unified 4-Server Overview TUI**: Build a richer custom TUI (e.g., Textual or Bubble Tea) reading the shared `hosts.json` registry to show live health across all 4 servers (AI Hub agents/Obsidian, LLM Inference GPU util/VRAM & both hosted inference endpoints, Media server, Game servers) with one-key drill-down into live `nvtop`/`btop`/logs panes.
-5. **Optional rich visual App Store TUI**: Tabbed categories, favorites bar, richer release/README preview, and install progress backed by the same `apps.json` and managed app directories.
+1. **Unified 4-Server Overview TUI**: Build a richer custom TUI (e.g., Textual or Bubble Tea) reading the shared `hosts.json` registry to show live health across all 4 servers (AI Hub agents/Obsidian, LLM Inference GPU util/VRAM & both hosted inference endpoints, Media server, Game servers) with one-key drill-down into live `nvtop`/`btop`/logs panes.
+2. **Optional rich visual App Store TUI**: Tabbed categories, favorites bar, richer release/README preview, and install progress backed by the same `apps.json` and managed app directories.
 
 ### Additional future refinements
 - Reviewed `oh-my-pi` palette adapters for full/compact `btop`, Lazygit, and Newsboat, plus optional persistent theme switching with backup/rollback.

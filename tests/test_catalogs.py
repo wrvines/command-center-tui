@@ -147,12 +147,15 @@ class CatalogTests(unittest.TestCase):
     def test_starter_picker_offers_shell_and_weather_and_can_cancel(self):
         missing = dict(tool='missing', name='Missing app', available=False, argv=['/missing'])
         with patch.object(catalogs.Registry, 'applications', return_value=[missing]), \
+                patch.object(catalogs.Registry, 'favorites', return_value=[]), \
                 patch.object(catalogs, 'choose', return_value=None) as choose, \
                 patch.object(catalogs, 'launch_app') as launch:
             catalogs.apps_menu(pick=True)
         rows = choose.call_args.args[0]
+        self.assertEqual(rows[0].get('panel'), 'shell')
         self.assertEqual([row['panel'] for row in rows if 'panel' in row], ['shell', 'weather'])
-        self.assertEqual(len(rows), 2)
+        self.assertTrue(any(row.get('catalogs') for row in rows))
+        self.assertFalse(any(row.get('tool') == 'missing' for row in rows))
         launch.assert_not_called()
 
     def test_starter_shell_and_weather_use_the_configured_helper(self):
