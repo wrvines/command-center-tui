@@ -85,6 +85,43 @@ ccenter hosts remove games
 
 Removing a host or tool only updates `hosts.json`; it never modifies `~/.ssh/config` or touches the remote server.
 
+## Unified 4-Server Overview dashboard (`ccenter overview`)
+
+Command Center includes a unified multi-server overview dashboard that polls your local AI Hub and all registered sibling servers concurrently over SSH + direct HTTP:
+
+- **System health across all nodes**: CPU %, RAM, Disk, load average, uptime, and latency.
+- **LLM Inference Server**: Per-GPU utilization, VRAM, temperature, and power via `nvidia-smi`, plus live `llama-server` health (`/health`), loaded model(s) (`/v1/models`), and active/total slots (`/slots`).
+- **AI Hub (Local)**: Active coding agent harness counts (`opencode`, `hermes`, `pi`, `codex`, `claude`, `abtop`).
+- **Media & Game Servers**: Running Docker containers (`docker ps`) and optional tracked systemd services.
+- **One-key Zellij drill-down**: Focus any server card (click or press `1–4` / `Tab`) and press **`n`** (`nvtop`), **`b`** (`btop`), or **`s`** (`shell`) to split open a live tile into that server.
+
+Register your two hosted `llama-server` endpoints and any systemd services:
+
+```sh
+# Loopback URLs (127.0.0.1 / localhost) are probed over the host's SSH session;
+# LAN / Tailscale URLs are probed directly over HTTP.
+ccenter hosts add-endpoint llm llama-fast http://127.0.0.1:8080
+ccenter hosts add-endpoint llm llama-big  http://127.0.0.1:8081
+ccenter hosts add-service media jellyfin
+ccenter hosts add-service games minecraft
+```
+
+Launch the overview:
+
+```sh
+# Install the rich interactive Textual UI once into a private venv (~/.local/share/command-center/venv/):
+ccenter overview --setup-tui
+
+# Launch the rich dashboard (falls back automatically to a zero-dependency live view if not installed yet):
+ccenter overview
+
+# Open in a right split inside Zellij (automatically saved as auto-start in Phase 2 profiles!):
+ccenter overview --direction right
+
+# Headless JSON snapshot (for scripts or alternative frontends like a future Bubble Tea UI):
+ccenter overview --json
+```
+
 ## Tips for SSH over Ghostty / Tailscale
 
 - Define short aliases in `~/.ssh/config` on your hub server (e.g., `Host llm-server`, `HostName 100.x.y.z`, `User ...`) and verify passwordless key auth (`ssh llm-server true`) before opening remote tiles.

@@ -102,6 +102,31 @@ def parser():
     host_remove_tool = host_commands.add_parser("remove-tool", help="Remove a saved tool from a host")
     host_remove_tool.add_argument("host")
     host_remove_tool.add_argument("tool")
+    host_add_ep = host_commands.add_parser("add-endpoint", help="Register a hosted LLM/HTTP endpoint (e.g. llama-server) on a host")
+    host_add_ep.add_argument("host")
+    host_add_ep.add_argument("name", help="Short label, e.g. llama-fast or llama-big")
+    host_add_ep.add_argument("url", help="Base URL, e.g. http://127.0.0.1:8080 or http://100.x.y.z:8080")
+    host_add_ep.add_argument("--kind", choices=("llama-server", "openai", "ollama", "http"), default="llama-server")
+    host_add_ep.add_argument("--replace", action="store_true", help="Replace an existing endpoint with this name")
+    host_remove_ep = host_commands.add_parser("remove-endpoint", help="Remove a registered endpoint from a host")
+    host_remove_ep.add_argument("host")
+    host_remove_ep.add_argument("name")
+    host_add_svc = host_commands.add_parser("add-service", help="Track a systemd service status on a host")
+    host_add_svc.add_argument("host")
+    host_add_svc.add_argument("service")
+    host_remove_svc = host_commands.add_parser("remove-service", help="Stop tracking a systemd service on a host")
+    host_remove_svc.add_argument("host")
+    host_remove_svc.add_argument("service")
+    overview = sub.add_parser("overview", help="Open the unified multi-server overview dashboard")
+    overview.add_argument("--json", dest="as_json", action="store_true", help="Print JSON telemetry snapshot and exit")
+    overview.add_argument("--once", action="store_true", help="Print one plain summary snapshot and exit")
+    overview.add_argument("--plain", action="store_true", help="Use zero-dependency plain live view")
+    overview.add_argument("--interval", type=int, default=5, help="Refresh interval in seconds (default: 5)")
+    overview.add_argument("--setup-tui", action="store_true", help="Install Textual into the private Command Center venv")
+    ov_place = overview.add_mutually_exclusive_group()
+    ov_place.add_argument("--tiled", action="store_true", help="Open in a new tiled Zellij pane")
+    ov_place.add_argument("--floating", action="store_true", help="Open in a floating Zellij pane")
+    ov_place.add_argument("--direction", choices=("right", "down"), help="Open in a split in the given direction")
     remote = sub.add_parser("remote", help="Open an SSH tool or shell on a registered remote host")
     remote.add_argument("host", help="Registered remote host identifier")
     remote.add_argument("tool", nargs="?", default=None, help="Remote tool name (default: shell)")
@@ -325,6 +350,18 @@ def main():
             elif action == 'remove-tool':
                 key = registry.remove_tool(args.host, args.tool)
                 print('Removed remote tool: ' + args.host + ':' + key)
+            elif action == 'add-endpoint':
+                label = registry.add_endpoint(args.host, args.name, args.url, kind=args.kind, replace=args.replace)
+                print(f'Added {args.kind} endpoint on {args.host}: {label} ({args.url})')
+            elif action == 'remove-endpoint':
+                registry.remove_endpoint(args.host, args.name)
+                print(f'Removed endpoint from {args.host}: {args.name}')
+            elif action == 'add-service':
+                svc = registry.add_service(args.host, args.service)
+                print(f'Tracking service on {args.host}: {svc}')
+            elif action == 'remove-service':
+                svc = registry.remove_service(args.host, args.service)
+                print(f'Removed tracked service from {args.host}: {svc}')
             return 0
         if args.action == "apps" and (args.list or args.apps_action):
             registry = Registry()
@@ -460,6 +497,33 @@ def main():
         if args.refresh and not args.source:
             raise ValueError("Choose --source NAME when using --refresh")
         return cc_catalogs.run_catalogs(args)
+    if args.action == "overview":
+        ov_argv = [str(ROOT / "bin/cc-overview")]
+        if args.as_json:
+            ov_argv.append("--json")
+        if args.once:
+            ov_argv.append("--once")
+        if args.plain:
+            ov_argv.append("--plain")
+        if args.setup_tui:
+            ov_argv.append("--setup-tui")
+        if args.interval != 5:
+            ov_argv += ["--interval", str(args.interval)]
+        spawn_pane = any((args.tiled, args.floating, args.direction))
+        if not spawn_pane:
+            os.execve(ov_argv[0], ["cc-overview", *ov_argv[1:]], tool_env())
+        multiplexer = inside()
+        command = multiplexer + ["action", "new-pane"]
+        if args.floating:
+            command += ["--floating"]
+        if args.direction:
+            command += ["--direction", args.direction]
+        env = tool_env()
+        launch = ["/usr/bin/env", *[key + '=' + env[key] for key in ('PATH', 'CC_ROOT', 'CC_CONFIG', 'CC_DATA', 'CC_CACHE')],
+                  *ov_argv]
+        command += ["--", *launch]
+        subprocess.run(command, env=env, check=True)
+        return 0
     if args.action == "remote":
         from cc_hosts import HostRegistry
         registry = HostRegistry()

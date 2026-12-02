@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Unified multi-server overview TUI launcher (Textual in private venv, with stdlib fallback)."""
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from cc_overview_tui import has_textual, render_plain_snapshot, run_plain_loop, run_textual_ui, setup_tui_venv, venv_python
+from cc_telemetry import collect_all
+
+
+def parser():
+    p = argparse.ArgumentParser(description="Unified 4-server overview dashboard (Textual TUI + JSON/plain modes).")
+    p.add_argument("--json", dest="as_json", action="store_true", help="Print one JSON telemetry snapshot and exit")
+    p.add_argument("--once", action="store_true", help="Print one plain terminal summary and exit")
+    p.add_argument("--plain", action="store_true", help="Use the zero-dependency live plain view even if Textual is installed")
+    p.add_argument("--interval", type=int, default=5, help="Refresh interval in seconds (default: 5)")
+    p.add_argument("--setup-tui", action="store_true", help="Install Textual into the private Command Center virtualenv")
+    return p
+
+
+def main():
+    args = parser().parse_args()
+    if args.interval < 1 or args.interval > 300:
+        raise ValueError("--interval must be between 1 and 300 seconds")
+    if args.setup_tui:
+        setup_tui_venv()
+        return 0
+    if args.as_json:
+        print(json.dumps(collect_all(), indent=2))
+        return 0
+    if args.once or not sys.stdout.isatty():
+        print(render_plain_snapshot(collect_all(), show_setup_hint=not has_textual(venv_python())))
+        return 0
+    if not args.plain:
+        vpy = venv_python()
+        if Path(sys.executable).resolve() != vpy.resolve() and has_textual(vpy):
+            os.execve(str(vpy), [str(vpy), str(Path(__file__).resolve()), *sys.argv[1:]], os.environ)
+        try:
+            import textual  # noqa: F401
+            return run_textual_ui(interval=args.interval)
+        except ImportError:
+            pass
+    return run_plain_loop(interval=args.interval)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main() or 0)
+    except (ValueError, OSError) as error:
+        print("cc-overview: " + str(error), file=sys.stderr)
+        sys.exit(1)

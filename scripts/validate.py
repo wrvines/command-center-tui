@@ -23,7 +23,7 @@ def main():
     run([sys.executable, "-B", str(ROOT / "scripts/themes.py"), "--check"])
     for folder in (ROOT / "bin", ROOT / "lib", ROOT / "scripts", ROOT / "tests"):
         for source in folder.iterdir():
-            if source.is_file() and (source.suffix == ".py" or source.name in ("command-center", "cc-weather", "cc-remote")):
+            if source.is_file() and (source.suffix == ".py" or source.name in ("command-center", "cc-weather", "cc-remote", "cc-overview")):
                 compile(source.read_text(), str(source), "exec")
     for shell in [ROOT / "bin/cc-panel", ROOT / "bin/cc-shell", ROOT / "config/shell/bashrc",
                   *ROOT.glob("*.sh"), *(ROOT / "scripts").glob("*.sh")]:

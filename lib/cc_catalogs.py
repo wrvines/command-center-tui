@@ -310,6 +310,15 @@ def configured_app(row):
 
 
 def launch_app(tool, placement):
+    if tool == 'overview':
+        if placement == 'current':
+            os.execve(str(ROOT / 'bin/cc-overview'), ['cc-overview'], tool_env())
+        if placement not in ('new', 'floating') or not os.environ.get('ZELLIJ'):
+            raise ValueError('Open the command center first to launch a new or floating pane')
+        subprocess.run([str(ROOT / 'bin/command-center'), 'overview',
+                        '--floating' if placement == 'floating' else '--tiled'],
+                       env=tool_env(), check=True)
+        return
     registry = Registry()
     app = registry.resolve(tool)
     tool = app['tool']
@@ -692,12 +701,15 @@ def hosts_menu(origin=False, pick=False):
     from cc_hosts import HostRegistry
     while True:
         registry = HostRegistry()
-        rows = []
+        rows = [dict(name='Unified server overview (all nodes)', overview=True,
+                     description='Live CPU/RAM/Disk, GPU VRAM, llama-server models & Docker across your fleet')]
         for record in registry.hosts():
             tools = ', '.join(sorted(record['tools'])) or 'shell only'
             parts = [record['target']]
             if record.get('role'):
                 parts.append(record['role'])
+            if record.get('endpoints'):
+                parts.append(f"{len(record['endpoints'])} LLM endpoint(s)")
             parts.append(tools)
             rows.append(dict(name=record['name'], id=record['id'], description=' · '.join(parts)))
         if not pick:
@@ -708,6 +720,22 @@ def hosts_menu(origin=False, pick=False):
         if not selected:
             return False
         try:
+            if selected.get('overview'):
+                if pick:
+                    os.execve(str(ROOT / 'bin/cc-overview'), ['cc-overview'], tool_env())
+                actions = app_actions('overview', origin=origin)
+                actions.append(dict(name='Back'))
+                action = choose(actions, 'Server overview', header='Unified multi-server overview dashboard')
+                if not action or 'action' not in action:
+                    continue
+                if action['action'] == 'current' and origin:
+                    return 'overview'
+                if action['action'] == 'current':
+                    os.execve(str(ROOT / 'bin/cc-overview'), ['cc-overview'], tool_env())
+                subprocess.run([str(ROOT / 'bin/command-center'), 'overview',
+                                '--floating' if action['action'] == 'floating' else '--tiled'],
+                               env=tool_env(), check=True)
+                return True
             if selected.get('add'):
                 add_host_menu()
                 continue
@@ -1170,7 +1198,9 @@ def apps_menu(pick=False, origin=False):
             fav_local = [row for row in app_rows if row.get('favorite')]
             other_local = [row for row in app_rows if not row.get('favorite')]
             rows = fav_local + remote_favs + other_local
-            rows += [dict(name='Remote servers…', remotes=True, category='Remote Servers',
+            rows += [dict(name='Server overview (all nodes)', overview=True, category='Monitoring',
+                          description='Live CPU/RAM/Disk, GPU VRAM, llama-server engines & Docker across servers'),
+                     dict(name='Remote servers…', remotes=True, category='Remote Servers',
                           description='SSH tiles (nvtop, btop, shells) on sibling servers'),
                      dict(name='Profiles…', profiles=True, category='Workspace',
                           description='Save, update, or set default workspace profiles'),
@@ -1212,12 +1242,28 @@ def apps_menu(pick=False, origin=False):
                 return
             if selected.get('refresh'):
                 continue
+            if selected.get('overview'):
+                actions = app_actions('overview', origin=origin)
+                actions.append(dict(name='Back'))
+                action = choose(actions, 'Server overview', header='Unified multi-server overview dashboard')
+                if not action or 'action' not in action:
+                    continue
+                if action['action'] == 'current' and origin:
+                    return 'overview'
+                if action['action'] == 'current':
+                    os.execve(str(ROOT / 'bin/cc-overview'), ['cc-overview'], tool_env())
+                subprocess.run([str(ROOT / 'bin/command-center'), 'overview',
+                                '--floating' if action['action'] == 'floating' else '--tiled'],
+                               env=tool_env(), check=True)
+                return
             if selected.get('remotes'):
                 result = hosts_menu(origin=origin, pick=pick)
                 if isinstance(result, dict) and 'remote' in result:
                     if pick:
                         launch_remote(result['remote']['host'], result['remote']['tool'], 'current')
                         return
+                    return result
+                if isinstance(result, str) and result:
                     return result
                 if result:
                     return None

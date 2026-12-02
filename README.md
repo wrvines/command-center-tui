@@ -12,6 +12,7 @@ The implementation uses small Python standard-library and Bash integration scrip
 | --- | --- |
 | Search installed apps, remote servers, profiles, or catalogs | **Ctrl+g → a**, or `command-center apps` |
 | Browse/manage remote SSH hosts & launch remote tiles | **`command-center hosts`** or **`command-center remote HOST [TOOL]`** |
+| Open the unified 4-server overview dashboard | **`command-center overview`** (`--setup-tui` for rich Textual UI) |
 | Save/update a smart profile (auto-start monitors, remembered apps) | **`command-center profile save NAME [--update] [--default]`** |
 | Launch/reattach a named device profile (e.g. `laptop`) | **`command-center --profile NAME`** (or `ccenter -p NAME`) |
 | Browse/search the four catalogs directly | **`command-center catalogs`** |

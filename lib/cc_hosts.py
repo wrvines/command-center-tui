@@ -7,13 +7,15 @@ import shlex
 import tempfile
 import unicodedata
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from cc import paths, sanitize, tool_env
 from cc_apps import app_id
 
 HOST_ID = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\Z')
 SSH_TARGET = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._:@\[\]-]{0,254}\Z')
-DEFAULT_AUTO_START_TOOLS = frozenset({'nvtop', 'btop', 'htop', 'abtop', 'glances', 'nvitop', 'iotop', 'iftop'})
+SERVICE_NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.@:-]{0,127}\Z')
+DEFAULT_AUTO_START_TOOLS = frozenset({'nvtop', 'btop', 'htop', 'abtop', 'glances', 'nvitop', 'iotop', 'iftop', 'overview'})
 PRESET_TOOLS = {
     'nvtop': ('nvtop (GPU monitor)', ['nvtop'], True),
     'btop': ('btop (system monitor)', ['btop'], True),
@@ -42,6 +44,21 @@ def ssh_target(value):
 def _valid_label(value, field, limit=160):
     if not isinstance(value, str) or len(value) > limit or any(unicodedata.category(ch)[0] == 'C' for ch in value):
         raise ValueError(field + ' must be printable single-line text')
+    return value.strip()
+
+
+def valid_endpoint_url(value):
+    if not isinstance(value, str) or any(ch.isspace() or unicodedata.category(ch)[0] == 'C' for ch in value):
+        raise ValueError('Endpoint URL must be a valid http:// or https:// URL without spaces')
+    parts = urlsplit(value.strip())
+    if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password:
+        raise ValueError('Endpoint URL must be http:// or https:// with a hostname and no embedded credentials')
+    return value.strip().rstrip('/')
+
+
+def valid_service_name(value):
+    if not isinstance(value, str) or not SERVICE_NAME.fullmatch(value.strip()):
+        raise ValueError('Service name must start with a letter or number and contain no spaces or shell syntax')
     return value.strip()
 
 
@@ -156,6 +173,23 @@ class HostRegistry:
                     _valid_remote_argv(tool.get('argv'))
                     if not isinstance(tool.get('auto_start', False), bool):
                         raise ValueError('auto_start must be a boolean')
+                endpoints = entry.get('endpoints', [])
+                if not isinstance(endpoints, list):
+                    raise ValueError('invalid endpoints for host: ' + key)
+                for ep in endpoints:
+                    if not isinstance(ep, dict):
+                        raise ValueError('invalid endpoint entry for host: ' + key)
+                    if not _valid_label(ep.get('name', ''), 'endpoint name', 80):
+                        raise ValueError('endpoint name is required')
+                    valid_endpoint_url(ep.get('url', ''))
+                    ep_kind = ep.get('kind', 'llama-server')
+                    if ep_kind not in ('llama-server', 'openai', 'ollama', 'http'):
+                        raise ValueError('unsupported endpoint kind: ' + str(ep_kind))
+                services = entry.get('services', [])
+                if not isinstance(services, list):
+                    raise ValueError('invalid services for host: ' + key)
+                for svc in services:
+                    valid_service_name(svc)
             return data
         except FileNotFoundError:
             return dict(schema=1, hosts={})
@@ -191,6 +225,8 @@ class HostRegistry:
             record.setdefault('role', '')
             record.setdefault('description', '')
             record.setdefault('tools', {})
+            record.setdefault('endpoints', [])
+            record.setdefault('services', [])
             result.append(record)
         return sorted(result, key=lambda item: item['name'].casefold())
 
@@ -204,6 +240,8 @@ class HostRegistry:
         record.setdefault('role', '')
         record.setdefault('description', '')
         record.setdefault('tools', {})
+        record.setdefault('endpoints', [])
+        record.setdefault('services', [])
         return record
 
     def add_host(self, host, target, name=None, role='', description='', port=None, tools=None, replace=False):
@@ -233,7 +271,11 @@ class HostRegistry:
                 raise ValueError('Remote host already exists: ' + key + '. Use --replace to update it.')
             merged_tools = dict(existing.get('tools', {})) if existing and not tools else {}
             merged_tools.update(tool_map)
-            entry = dict(name=label, target=dest, role=clean_role, description=clean_desc, tools=merged_tools)
+            entry = dict(
+                name=label, target=dest, role=clean_role, description=clean_desc, tools=merged_tools,
+                endpoints=list(existing.get('endpoints', [])) if existing else [],
+                services=list(existing.get('services', [])) if existing else [],
+            )
             if port is not None:
                 entry['port'] = port
             data['hosts'][key] = entry
@@ -299,6 +341,79 @@ class HostRegistry:
 
         self._update(change)
         return tkey
+
+    def add_endpoint(self, host, name, url, kind='llama-server', replace=False):
+        hkey = host_id(host)
+        label = _valid_label(name, 'endpoint name', 80)
+        if not label:
+            raise ValueError('endpoint name is required')
+        clean_url = valid_endpoint_url(url)
+        if kind not in ('llama-server', 'openai', 'ollama', 'http'):
+            raise ValueError('Endpoint kind must be llama-server, openai, ollama, or http')
+
+        def change(data):
+            entry = data['hosts'].get(hkey)
+            if not entry:
+                raise ValueError('Unknown remote host: ' + hkey)
+            endpoints = entry.setdefault('endpoints', [])
+            for idx, existing in enumerate(endpoints):
+                if existing['name'].casefold() == label.casefold():
+                    if not replace:
+                        raise ValueError('Endpoint already saved on ' + hkey + ': ' + label + '. Use --replace to update it.')
+                    endpoints[idx] = dict(name=label, url=clean_url, kind=kind)
+                    return
+            endpoints.append(dict(name=label, url=clean_url, kind=kind))
+
+        self._update(change)
+        return label
+
+    def remove_endpoint(self, host, name):
+        hkey = host_id(host)
+        target = name.strip().casefold()
+
+        def change(data):
+            entry = data['hosts'].get(hkey)
+            if not entry:
+                raise ValueError('Unknown remote host: ' + hkey)
+            endpoints = entry.get('endpoints', [])
+            kept = [ep for ep in endpoints if ep['name'].casefold() != target]
+            if len(kept) == len(endpoints):
+                raise ValueError('Endpoint not found on ' + hkey + ': ' + name)
+            entry['endpoints'] = kept
+
+        self._update(change)
+        return name
+
+    def add_service(self, host, service):
+        hkey = host_id(host)
+        svc = valid_service_name(service)
+
+        def change(data):
+            entry = data['hosts'].get(hkey)
+            if not entry:
+                raise ValueError('Unknown remote host: ' + hkey)
+            services = entry.setdefault('services', [])
+            if svc not in services:
+                services.append(svc)
+
+        self._update(change)
+        return svc
+
+    def remove_service(self, host, service):
+        hkey = host_id(host)
+        svc = valid_service_name(service)
+
+        def change(data):
+            entry = data['hosts'].get(hkey)
+            if not entry:
+                raise ValueError('Unknown remote host: ' + hkey)
+            services = entry.get('services', [])
+            if svc not in services:
+                raise ValueError('Service not found on ' + hkey + ': ' + svc)
+            entry['services'] = [item for item in services if item != svc]
+
+        self._update(change)
+        return svc
 
     def resolve_remote(self, host, tool=None):
         record = self.get(host)

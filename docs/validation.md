@@ -1,5 +1,17 @@
 # Validation record
 
+## Phase 4 (Part 1): Unified 4-Server Overview TUI and telemetry engine — December 2, 2026
+
+Extended `lib/cc_hosts.py` with validated `endpoints` (`llama-server`, `openai`, `ollama`, `http`) and `services` metadata plus `hosts add-endpoint/remove-endpoint/add-service/remove-service` CLI commands; implemented `lib/cc_telemetry.py` (concurrent stdlib collector across local AI Hub + SSH hosts using `BatchMode=yes`, `nvidia-smi` GPU telemetry, direct/loopback `llama-server` `/health` + `/v1/models` + `/slots` probing with proxy bypass, local agent process counts, Docker, and systemd services); built `lib/cc_overview_tui.py` + `bin/cc-overview` (rich Textual dashboard in private `<data>/venv` via `--setup-tui`, one-key Zellij drill-down, zero-dependency live plain fallback, `--once`, and `--json`); wired `ccenter overview`, `cc-panel overview`, auto-start profile classification, and `apps`/`hosts` menu integration.
+
+Validated locally on macOS (without local Zellij or Textual installed):
+- `python3 -B scripts/themes.py --check` passed.
+- Python bytecode compilation passed across `bin/` (including `bin/cc-overview`), `lib/`, `scripts/`, and `tests/`.
+- `bash -n` and `zsh -n` passed on all shell helpers, hooks, and installers.
+- Full behavior suite passed all **124 tests** (`python3 -B -m unittest discover -s tests`), including 4 new Phase 4 tests in `tests/test_overview.py` covering host endpoints/services CRUD and validation, live local HTTP `llama-server` `/health` + `/v1/models` + `/slots` (`ok` and `503 loading`) probing, concurrent online GPU + offline SSH host collection, plain snapshot rendering, `--json`/`--once` CLI output, Zellij drill-down command building, and Phase 2 profile `auto_start` classification for `cc-overview`.
+- `git diff --check` passed.
+- Live Textual UI rendering (`ccenter overview --setup-tui`) and real multi-server SSH probing remain runtime checks on `debianlenovo`.
+
 ## Phase 3: New-tile App Picker, Favorites/Categories, and Organized App Store — December 2, 2026
 
 Implemented `lib/cc_store.py` (organized per-app GitHub Release binary and shallow `git clone` installs confined strictly under `~/.local/share/command-center/apps/<name>/`, arch/OS asset ranking, path-traversal/symlink/zip-bomb archive validation, hook-disabled clones without auto-executing build scripts, and confined managed-directory uninstall), extended `lib/cc_apps.py` (backward-compatible `favorites` for local apps + `remote:HOST:TOOL`, `categories` sorting, and `managed_dir`), rebound Zellij split shortcuts (`Ctrl+g, Ctrl+p, r / d / n` → `Run "{{CC_PANEL}}" "apps"`, `s` → `NewPane`), added `Browse catalogs / App Store…` directly to the unified picker (`apps --pick`) with `Shell` pinned at top, wired CLI commands (`apps pin/unpin/set-category/install-github`), and updated `scripts/smoke.py`.

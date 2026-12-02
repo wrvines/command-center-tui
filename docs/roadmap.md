@@ -25,11 +25,15 @@ The data layer (`hosts.json`, `apps.json`, `profiles/`) stays lightweight and st
   - Single searchable fzf list sorted by group (`★ Favorites` pinned at top for both local apps and remote tools such as `remote:llm:nvtop`, followed by *Monitoring*, *AI Agents*, *Dev & Files*, *Utilities*, *Remote Servers*, *Profiles*, and *Browse catalogs / App Store…*).
   - Organized per-app installs under `~/.local/share/command-center/apps/<name>/` ([lib/cc_store.py](../lib/cc_store.py)): Homebrew alongside arch-matched **GitHub Release binary** downloads (confirmed, safely extracted, registered with **Launch now**) and **GitHub repo clones** (with README preview and shell option, never auto-running build scripts), plus clean managed-folder removal on Uninstall.
 
+- **Phase 4 (Part 1) — Unified 4-Server Overview TUI**:
+  - Concurrent stdlib telemetry collector ([lib/cc_telemetry.py](../lib/cc_telemetry.py)) across the local AI Hub and all hosts in `hosts.json`: CPU/RAM/Disk/uptime, `nvidia-smi` GPU metrics, `llama-server` (`/health`, `/v1/models`, `/slots`) endpoints, active AI agent harnesses, Docker containers, and tracked systemd services — plus `ccenter overview --json` for future frontends (such as a Go Bubble Tea comparison UI).
+  - Rich **Textual** dashboard ([lib/cc_overview_tui.py](../lib/cc_overview_tui.py), installed on demand into a private `~/.local/share/command-center/venv/` via `ccenter overview --setup-tui`) with responsive 2-column server cards, `oh-my-pi` styling, mouse + keyboard focus, one-key Zellij drill-down (`n` `nvtop`, `b` `btop`, `s` shell), automatic fallback to a zero-dependency live plain view, and auto-start classification in Phase 2 profiles. See [remote hosts and overview](remotes.md).
+
 ## Planned, not implemented
 
-### Phase 4 — Rich Custom TUIs & Unified 4-Server Overview
-1. **Unified 4-Server Overview TUI**: Build a richer custom TUI (e.g., Textual or Bubble Tea) reading the shared `hosts.json` registry to show live health across all 4 servers (AI Hub agents/Obsidian, LLM Inference GPU util/VRAM & both hosted inference endpoints, Media server, Game servers) with one-key drill-down into live `nvtop`/`btop`/logs panes.
-2. **Optional rich visual App Store TUI**: Tabbed categories, favorites bar, richer release/README preview, and install progress backed by the same `apps.json` and managed app directories.
+### Phase 4 (Part 2) — Rich Visual App Store TUI & Future Comparisons
+1. **Rich visual App Store TUI** (Textual, sharing the same private venv): Tabbed categories, favorites bar, richer release/README preview, and visual install progress backed by `apps.json` and `~/.local/share/command-center/apps/<name>/`.
+2. **Optional Go Bubble Tea frontend comparison**: Alternative compiled frontend consuming `ccenter overview --json` to compare ergonomics and feel side by side with Textual.
 
 ### Additional future refinements
 - Reviewed `oh-my-pi` palette adapters for full/compact `btop`, Lazygit, and Newsboat, plus optional persistent theme switching with backup/rollback.

@@ -304,6 +304,16 @@ def classify_pane(command, args, host_registry=None, app_registry=None, shell_fo
             label=label,
         )
 
+    # Unified multi-server overview pane (`bin/cc-overview`)
+    if base == "cc-overview":
+        return dict(
+            command=str(ROOT / "bin/cc-overview"),
+            args=argv,
+            mode="auto_start",
+            kind="monitor",
+            label="server overview",
+        )
+
     # Configured cc-panel tool (`bin/cc-panel <tool> ...`)
     if base == "cc-panel" and argv:
         tool = argv[0].casefold()
