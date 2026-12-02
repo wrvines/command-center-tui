@@ -16,22 +16,21 @@ The data layer (`hosts.json`, `apps.json`, `profiles/`) stays lightweight and st
   - `./install.sh --server` installs the lean server core (`zellij`, `btop`, `curl`, `git`, `fzf`) without requiring Ghostty, Newsboat, or Lazygit.
   - SSH/headless URL handling prints clickable OSC 8 links and copies via OSC 52 instead of failing on `xdg-open`.
   - First-class remote host registry (`~/.config/command-center/hosts.json`) with `~/.ssh/config` alias discovery (`command-center hosts`), `command-center remote <host> [tool]`, integration in `command-center apps`, and a resilient `bin/cc-remote` SSH wrapper with keepalives, host-prefixed titles, and graceful interactive reconnect on disconnect/reboot. See [remote hosts](remotes.md).
+- **Phase 2 — Smart profiles & auto-start monitoring**:
+  - Live profile save/update (`ccenter profile save <name> [--update] [--review] [--default]`), interactive `ccenter profiles` menu (also accessible via **Ctrl+g → a → Profiles…**), and timestamped backups before every update or delete.
+  - Smart pane normalization and classification: monitoring tiles (local & remote `auto_start: true` tools) auto-start live; agents/interactive tools stay remembered & suspended; recognized tools typed directly inside shells are captured while ad-hoc shell commands stay clean shells; active theme and pane working directories are preserved.
+  - Shared default session (`ccenter`) seeded by your default profile, dedicated per-profile sessions (`ccenter --profile NAME` → `cc-NAME`), and clean EXITED-session reboot into saved profiles after server restarts while live sessions always reattach. See [smart profiles](profiles.md).
 
 ## Planned, not implemented
 
-### Phase 2 — Smart profiles & live save/update
-1. **Interactive profile save & update** (`ccenter profile save <name> [--update]`): Arrange panes live in Zellij and save or update named device/role profiles (e.g., `mac-mini`, `laptop`), with automatic backups before overwriting.
-2. **Per-pane startup rules**: Automatically mark monitoring tiles (`btop`, `nvtop`, `abtop`, remote monitors, or user-flagged panes) to **auto-start immediately**, while keeping interactive/agent tiles (`opencode`, `hermes`, `pi`, `codex`, shells) remembered and suspended until Enter.
-3. **Default profile & Profile Picker**: Set a default profile for post-reboot / fresh launches (`ccenter profile default <name>`) and add a **Profiles…** picker to the menu.
-
 ### Phase 3 — New-tile App Picker, Favorites/Categories & Organized App Store
-4. **New splits open the Picker/Store by default**: Rebind split shortcuts (`Ctrl+g, Ctrl+p, r/d/n`) to launch the unified App Picker & Store immediately, with **Shell** pinned at the top and `Esc` falling back to an ordinary shell.
-5. **Pinned favorites & category grouping**: Upgrade `apps.json` (backward-compatible) to support pinned favorites and categories (*Favorites*, *Remote Servers*, *Monitoring*, *AI Agents*, *Dev & Files*, *Utilities*).
-6. **Organized per-app store installs (`~/.local/share/command-center/apps/<name>/`)**: Add GitHub Release binary installation (architecture-matched Linux `x86_64`/`arm64` archives with confirmation) and GitHub repository clone installation into isolated per-app directories, with automatic registration and clean directory-removal uninstall alongside Homebrew.
+1. **New splits open the Picker/Store by default**: Rebind split shortcuts (`Ctrl+g, Ctrl+p, r / d / n`) to launch the unified App Picker & Store immediately (with **Shell** pinned at the top and `Esc` falling back to an ordinary shell), plus `Ctrl+g, Ctrl+p, s` for an instant plain-shell split.
+2. **Pinned favorites & category grouping**: Upgrade `apps.json` (backward-compatible) to a single searchable fzf list sorted by group (`★ Favorites` pinned at top including local apps and pinned remote tools, followed by *Monitoring*, *AI Agents*, *Remote Servers*, *Dev & Files*, *Utilities*, plus *Browse App Store…* / *Profiles…*).
+3. **Organized per-app store installs (`~/.local/share/command-center/apps/<name>/`)**: Keep Homebrew alongside two GitHub install paths — arch-matched **GitHub Release binaries** (confirmed before download, safely extracted, registered with **Launch now**) and **GitHub repo clones** (with README/shell inspection, never auto-running untrusted build scripts) — plus clean folder removal on Uninstall.
 
 ### Phase 4 — Rich Custom TUIs & Unified 4-Server Overview
-7. **Unified 4-Server Overview TUI**: Build a richer custom TUI (e.g., Textual or Bubble Tea) reading the shared `hosts.json` registry to show live health across all 4 servers (AI Hub agents/Obsidian, LLM Inference GPU util/VRAM & both hosted inference endpoints, Media server, Game servers) with one-key drill-down into live `nvtop`/`btop`/logs panes.
-8. **Optional rich visual App Store TUI**: Tabbed categories, favorites bar, richer release/README preview, and install progress backed by the same `apps.json` and managed app directories.
+4. **Unified 4-Server Overview TUI**: Build a richer custom TUI (e.g., Textual or Bubble Tea) reading the shared `hosts.json` registry to show live health across all 4 servers (AI Hub agents/Obsidian, LLM Inference GPU util/VRAM & both hosted inference endpoints, Media server, Game servers) with one-key drill-down into live `nvtop`/`btop`/logs panes.
+5. **Optional rich visual App Store TUI**: Tabbed categories, favorites bar, richer release/README preview, and install progress backed by the same `apps.json` and managed app directories.
 
 ### Additional future refinements
 - Reviewed `oh-my-pi` palette adapters for full/compact `btop`, Lazygit, and Newsboat, plus optional persistent theme switching with backup/rollback.

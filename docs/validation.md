@@ -1,5 +1,17 @@
 # Validation record
 
+## Phase 2: Smart workspace profiles and auto-start monitoring — December 1, 2026
+
+Implemented `lib/cc_profiles.py` (`profiles.json` registry, timestamped `0600` backups under `profiles/backups/`, smart KDL leaf-pane scanner/normalizer, `/usr/bin/env` unwrapping, transient floating-menu omission, recognized foreground shell app capture, monitoring `auto_start` vs. remembered `suspended` classification, and `--review` override hook), wired `ccenter --profile` / `-p`, `ccenter profile` (`profiles`) CLI subcommands, EXITED-session reboot into saved profiles (while live sessions always reattach and `reset` stays independent), `CC_THEME` capture/restoration, and the `Profiles…` interactive menu inside `ccenter apps`.
+
+Validated locally on macOS (without local Zellij installed):
+- `python3 -B scripts/themes.py --check` passed.
+- Python bytecode compilation passed across `bin/`, `lib/`, `scripts/`, and `tests/`.
+- `bash -n` and `zsh -n` passed on all shell helpers, hooks, and installers.
+- Full behavior suite passed all **112 tests** (`python3 -B -m unittest discover -s tests`), including 4 new comprehensive Phase 2 test methods in `tests/test_profiles.py` covering KDL normalization, `/usr/bin/env` unwrapping, braced paths, transient floating menu removal, shell foreground recognition vs. ad-hoc shell preservation, `--review` overrides, `--update`/backup/delete/symlink/corrupt-file safety, default-profile boot with saved `oh-my-pi` theme, live reattach, EXITED-session reboot, dedicated `--profile` sessions (`cc-laptop`), `reset` independence, and fallback to native Zellij resurrection when no default profile is set.
+- `git diff --check` passed.
+- Native Zellij layout parsing and real PTY smoke checks run on Linux/macOS GitHub Actions CI and on the Debian/Ubuntu AI hub server (Zellij is uninstalled on this Mac).
+
 ## Phase 1: Server-first hub and multi-server SSH tiles — November 26, 2026
 
 Added `--server` headless installer mode (omitting Ghostty, Newsboat, and Lazygit from required dependencies while skipping Newsboat config validation when absent), headless SSH URL handling (OSC 52 clipboard copy + OSC 8 clickable links instead of `xdg-open`), the private remote host registry (`lib/cc_hosts.py`, `~/.config/command-center/hosts.json`), `~/.ssh/config` alias discovery, the resilient SSH tile wrapper (`bin/cc-remote`), `command-center hosts` / `command-center remote` CLI subcommands, and `Remote servers…` integration in `command-center apps`.

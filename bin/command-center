@@ -22,12 +22,13 @@ ZCONFIG = ROOT / "config/zellij/config.kdl"
 def parser():
     p = argparse.ArgumentParser(description="An optional Zellij workspace; Ghostty stays a normal terminal.")
     p.add_argument("--project", type=Path, help="Working directory for a NEW session")
-    p.add_argument("--session", help="Named session (default: command-center, or command-center-WORKSPACE)")
-    p.add_argument("--theme", choices=("command-center", "oh-my-pi"), default="command-center",
-                   help="Zellij theme for a NEW session; Ghostty and app preferences are separate")
+    p.add_argument("--session", help="Named session (default: command-center, command-center-WORKSPACE, or cc-PROFILE)")
+    p.add_argument("--theme", choices=("command-center", "oh-my-pi"), default=None,
+                   help="Zellij theme for a NEW session (default: saved profile theme or command-center)")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--workspace", choices=WORKSPACES, help="Launch one workspace in its own session")
     group.add_argument("--layout", help="Built-in or saved layout for a NEW session")
+    group.add_argument("-p", "--profile", help="Launch or reattach a saved smart profile in its own session")
     sub = p.add_subparsers(dest="action")
     sub.add_parser("doctor", help="Check installed tools and settings")
     sub.add_parser("update", help="Pull the checkout's upstream updates (clean tree, fast-forward only)")
@@ -104,6 +105,26 @@ def parser():
     remote.add_argument("--auto-retry", action="store_true", help="Auto-retry SSH disconnects every 5 seconds")
     remote.add_argument("--no-prompt", action="store_true", help="Exit immediately on disconnect")
     remote.add_argument("tool_args", nargs="*", help="Extra arguments passed to the remote tool (put -- before remote flags)")
+    prof = sub.add_parser("profile", aliases=("profiles",), help="Save, update, and manage smart workspace profiles")
+    prof.add_argument("--list", action="store_true", help="Print saved profiles without opening the menu")
+    prof.add_argument("--inline", action="store_true", help="Use this shell pane rather than a floating menu")
+    prof_commands = prof.add_subparsers(dest="profile_action")
+    prof_save = prof_commands.add_parser("save", help="Save or update a profile from the current Zellij session")
+    prof_save.add_argument("name", help="Profile name, e.g. mac-mini or laptop")
+    prof_save.add_argument("--update", action="store_true", help="Replace an existing profile after saving a backup")
+    prof_save.add_argument("--review", action="store_true", help="Review and toggle pane auto-start modes before saving")
+    prof_save.add_argument("--default", dest="make_default", action="store_true", help="Set as the default profile for ccenter")
+    prof_save.add_argument("--theme", choices=("command-center", "oh-my-pi"), dest="profile_theme", default=None,
+                           help="Override the saved theme (default: current session theme)")
+    prof_default = prof_commands.add_parser("default", help="Show, set, or clear the default profile")
+    prof_default.add_argument("name", nargs="?", default=None, help="Profile name to set as default")
+    prof_default.add_argument("--clear", action="store_true", help="Clear the default profile")
+    prof_show = prof_commands.add_parser("show", help="Inspect panes and startup modes in a saved profile")
+    prof_show.add_argument("name")
+    prof_delete = prof_commands.add_parser("delete", help="Delete a saved profile after writing a backup")
+    prof_delete.add_argument("name")
+    prof_backups = prof_commands.add_parser("backups", help="List timestamped profile backups")
+    prof_backups.add_argument("name", nargs="?", default=None)
     run = sub.add_parser("run", help="Run a configured tool in this terminal or the current shell pane")
     run.add_argument("tool", help="Configured, discovered, or saved app name")
     run.add_argument("tool_args", nargs=argparse.REMAINDER, help="Arguments passed directly to the tool")
@@ -199,7 +220,7 @@ def parse_argv(argv):
     if "--" in argv:
         idx = argv.index("--")
         head = argv[:idx]
-        if "remote" in head and not any(tok in head[:head.index("remote")] for tok in ("run", "apps", "hosts")):
+        if "remote" in head and not any(tok in head[:head.index("remote")] for tok in ("run", "apps", "hosts", "profile", "profiles")):
             args = parser().parse_args(head)
             if args.action == "remote":
                 args.tool_args = [*args.tool_args, *argv[idx + 1:]]
@@ -215,9 +236,10 @@ def main():
         from cc_update import update
         return update(ROOT)
     if args.action == "reset":
-        args.session, args.workspace, args.layout = "fresh-start", None, None
+        args.session, args.workspace, args.layout, args.profile = "fresh-start", None, None, None
     if args.action == "doctor":
         from cc_hosts import HostRegistry
+        from cc_profiles import ProfileRegistry
         env = tool_env()
         missing = []
         required_tools = ("zellij", "btop", "curl", "python3", "fzf")
@@ -240,10 +262,17 @@ def main():
             host_summary = f"{config / 'hosts.json'} ({host_count} configured)"
         except ValueError as error:
             host_summary = f"{config / 'hosts.json'} (invalid: {error})"
-        print(f"\nPreferences: {config / 'preferences.json'}\nHosts:       {host_summary}\nFeeds:       {config / 'feeds'}\nLayouts:     {data / 'layouts'}\nCache:       {cache}")
+        try:
+            preg = ProfileRegistry(environ=env)
+            profs = preg.profiles()
+            default_prof = preg.default_profile()
+            prof_summary = f"{len(profs)} saved" + (f" (default: {default_prof['name']})" if default_prof else " (no default)")
+        except ValueError as error:
+            prof_summary = f"invalid: {error}"
+        print(f"\nPreferences: {config / 'preferences.json'}\nHosts:       {host_summary}\nProfiles:    {prof_summary}\nFeeds:       {config / 'feeds'}\nLayouts:     {data / 'layouts'}\nCache:       {cache}")
         print("Weather:     " + str(preferences().get("weather_location", "not set")))
         if not missing:
-            result = subprocess.run(zellij(args.theme) + ["setup", "--check"], env=env, capture_output=True, text=True)
+            result = subprocess.run(zellij(args.theme or "command-center") + ["setup", "--check"], env=env, capture_output=True, text=True)
             if result.returncode:
                 print(result.stdout + result.stderr, file=sys.stderr)
                 return 1
@@ -506,6 +535,109 @@ def main():
             subprocess.run(action, env=tool_env(), check=True)
         print("Fixed titles cleared. Existing shells can enable command titles with: command-center run shell")
         return 0
+    if args.action in ("profile", "profiles"):
+        from cc_hosts import HostRegistry
+        from cc_profiles import ProfileRegistry, inspect_layout_panes
+        import cc_catalogs
+        registry = ProfileRegistry()
+        if args.list:
+            for item in registry.profiles():
+                mark = "default" if item["is_default"] else ""
+                print("\t".join((
+                    item["name"],
+                    mark,
+                    item.get("theme", "command-center"),
+                    f"auto={item.get('auto_start_count', 0)}",
+                    f"remembered={item.get('suspended_count', 0)}",
+                    f"shells={item.get('shell_count', 0)}",
+                )))
+            return 0
+        sub_action = args.profile_action
+        if sub_action == "save":
+            multiplexer = inside()
+            seed()
+            dump = subprocess.run(multiplexer + ["action", "dump-layout"], env=tool_env(),
+                                  capture_output=True, text=True, check=True)
+            live_panes = None
+            listed_panes = subprocess.run(multiplexer + ["action", "list-panes", "--json", "--all"],
+                                          env=tool_env(), capture_output=True, text=True)
+            if listed_panes.returncode == 0 and listed_panes.stdout.strip():
+                try:
+                    parsed = json.loads(listed_panes.stdout)
+                    if isinstance(parsed, list):
+                        live_panes = parsed
+                except ValueError:
+                    live_panes = None
+            active_theme = args.profile_theme or args.theme or os.environ.get("CC_THEME") or "command-center"
+            if active_theme not in ("command-center", "oh-my-pi"):
+                active_theme = "command-center"
+            reviewer = cc_catalogs.review_profile_panes if args.review else None
+            if args.review and (not sys.stdin.isatty() or not sys.stdout.isatty()):
+                raise ValueError("--review requires an interactive terminal")
+            saved = registry.save(
+                args.name,
+                dump.stdout,
+                theme=active_theme,
+                update=args.update,
+                make_default=args.make_default,
+                live_panes=live_panes,
+                host_registry=HostRegistry(),
+                app_registry=Registry(),
+                reviewer=reviewer,
+            )
+            print(f"Saved profile '{saved['name']}' ({saved['path']}, theme={saved['theme']})")
+            if saved["backup"]:
+                print("Previous version backed up: " + saved["backup"])
+            auto_n = sum(1 for p in saved["panes"] if p["mode"] == "auto_start")
+            susp_n = sum(1 for p in saved["panes"] if p["mode"] == "suspended")
+            shell_n = sum(1 for p in saved["panes"] if p["mode"] == "shell")
+            print(f"Panes: {auto_n} auto-start, {susp_n} remembered (suspended), {shell_n} shells")
+            if saved["is_default"]:
+                print("Default profile: " + saved["name"])
+            else:
+                print(f"Launch: ccenter --profile {saved['name']}  |  Set default: ccenter profile default {saved['name']}")
+            return 0
+        if sub_action == "default":
+            if args.clear:
+                registry.set_default(None)
+                print("Default profile cleared.")
+            elif args.name:
+                key = registry.set_default(args.name)
+                print("Default profile set to: " + key)
+            else:
+                current = registry.default_profile()
+                print(current["name"] if current else "(none)")
+            return 0
+        if sub_action == "show":
+            meta = registry.get(args.name)
+            layout_text = registry.read_layout(args.name)
+            panes = inspect_layout_panes(layout_text, host_registry=HostRegistry(), app_registry=Registry())
+            print(f"Profile: {meta['name']}  theme={meta.get('theme', 'command-center')}" +
+                  ("  [default]" if meta["is_default"] else ""))
+            for pane in panes:
+                print(f"  [{pane['mode']:10}] {pane['tab']} · {pane['label']}" +
+                      (f"  ({pane['cwd']})" if pane['cwd'] else ""))
+            return 0
+        if sub_action == "delete":
+            backup = registry.delete(args.name)
+            print("Deleted profile: " + args.name)
+            if backup:
+                print("Backup saved: " + backup)
+            return 0
+        if sub_action == "backups":
+            for path in registry.backups(args.name):
+                print(path)
+            return 0
+        if os.environ.get("ZELLIJ") and not args.inline:
+            forwarded = sys.argv[1:] + ["--inline"]
+            subprocess.run(inside() + ["action", "new-pane", "--floating", "--close-on-exit",
+                                       "--cwd", str(Path.cwd()), "--", str(ROOT / "bin/command-center"), *forwarded],
+                           env=tool_env(), check=True)
+            return 0
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            raise ValueError("Open profiles from an interactive terminal, or use --list")
+        cc_catalogs.profiles_menu()
+        return 0
     if args.action == "add-workspace":
         layout = render_layout(args.workspace, directory(args.cwd))
         subprocess.run(inside() + ["action", "new-tab", "--layout-string", layout], env=tool_env(), check=True)
@@ -514,22 +646,49 @@ def main():
         raise ValueError("Already inside a multiplexer. Use 'command-center pane TOOL' or launch from a normal Ghostty shell.")
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("Launch command-center from an interactive terminal such as Ghostty")
+    from cc_profiles import ProfileRegistry, parse_sessions
     project = directory(args.project)
-    name = valid_name(args.session or ("command-center-" + args.workspace if args.workspace else "command-center"))
-    layout_name = args.layout or args.workspace or "command-center"
-    command = zellij(args.theme)
+    profile_registry = ProfileRegistry()
+    active_profile = None
+    if args.profile:
+        active_profile = profile_registry.get(args.profile)
+    elif args.action != "reset" and not args.layout and not args.workspace:
+        active_profile = profile_registry.default_profile()
+
+    if args.session:
+        name = valid_name(args.session)
+    elif args.profile:
+        name = valid_name(("cc-" + active_profile["name"])[:64])
+    elif args.workspace:
+        name = valid_name("command-center-" + args.workspace)
+    else:
+        name = "command-center"
+
+    theme = args.theme or (active_profile.get("theme") if active_profile else None) or "command-center"
+    command = zellij(theme)
+    launch_env = dict(tool_env(), CC_THEME=theme)
     seed()
     # Passing a layout while attaching would add tabs. Only new sessions receive a layout.
-    listed = subprocess.run(command + ["list-sessions", "--no-formatting", "--short"],
-                            env=tool_env(), capture_output=True, text=True, timeout=10)
-    sessions = [line.split()[0] for line in listed.stdout.splitlines() if line.strip()]
+    listed = subprocess.run(command + ["list-sessions", "--no-formatting"],
+                            env=launch_env, capture_output=True, text=True, timeout=10)
+    sessions = parse_sessions(listed.stdout)
     if name in sessions:
-        if args.project or args.layout or args.workspace:
-            print("Reattaching to existing session; its directories and arrangement are preserved.")
-        os.execvpe(command[0], command + ["attach", name], tool_env())
-    layout = render_layout(layout_name, project)
+        if sessions[name]["exited"] and active_profile is not None:
+            # Clear stale EXITED snapshot after reboot/quit so monitoring tiles auto-start cleanly.
+            subprocess.run(command + ["delete-session", name], env=launch_env,
+                           capture_output=True, text=True, timeout=10, check=True)
+        else:
+            if args.project or args.layout or args.workspace:
+                print("Reattaching to existing session; its directories and arrangement are preserved.")
+            os.execvpe(command[0], command + ["attach", name], launch_env)
+
+    if active_profile is not None:
+        layout = profile_registry.read_layout(active_profile["name"])
+    else:
+        layout_name = args.layout or args.workspace or "command-center"
+        layout = render_layout(layout_name, project)
     os.chdir(project)
-    os.execvpe(command[0], command + ["--layout-string", layout, "attach", "--create", name], tool_env())
+    os.execvpe(command[0], command + ["--layout-string", layout, "attach", "--create", name], launch_env)
 
 
 if __name__ == "__main__":

@@ -343,13 +343,14 @@ def floating_menu_target():
         return None
     recorded = menu.get('terminal_command') or ''
     launcher = str(ROOT / 'bin/command-center')
-    owned_prefixes = (launcher + ' apps --inline', launcher + ' hosts --inline')
+    owned_prefixes = (launcher + ' apps --inline', launcher + ' hosts --inline',
+                      launcher + ' profile --inline', launcher + ' profiles --inline')
     if not any(recorded == prefix or recorded.startswith(prefix + ' ') for prefix in owned_prefixes):
         try:
             command = shlex.split(recorded)
         except ValueError:
             command = []
-        if len(command) < 3 or command[0] != launcher or command[1] not in ('apps', 'hosts') or command[2] != '--inline':
+        if len(command) < 3 or command[0] != launcher or command[1] not in ('apps', 'hosts', 'profile', 'profiles') or command[2] != '--inline':
             # An explicitly inline picker in a floating shell already owns its intended pane.
             return None
     targets = [pane for pane in panes if pane.get('tab_id') == menu['tab_id']
@@ -532,6 +533,142 @@ def host_tools_menu(host, origin=False, pick=False):
                 return {'remote': {'host': record['id'], 'tool': tool_id}}
             launch_remote(record['id'], tool_id, action['action'])
             return True
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            choose([dict(name='Back')], 'Could not complete action', header=clean(str(error)))
+
+
+def review_profile_panes(panes):
+    """Interactive fzf reviewer allowing the user to toggle auto_start vs. suspended per pane."""
+    items = [dict(pane) for pane in panes]
+    while True:
+        rows = [dict(name='Save profile with these settings', save=True,
+                     description='Write the profile layout and metadata')]
+        for index, pane in enumerate(items):
+            badge = {'auto_start': '[auto-start]', 'suspended': '[suspended]', 'shell': '[shell]'}.get(pane['mode'], pane['mode'])
+            rows.append(dict(
+                name=f"{badge:13} {pane['tab']} · {pane['label']}",
+                index=index,
+                description=pane.get('cwd') or 'toggle auto-start / suspended',
+            ))
+        selected = choose(rows, 'Review panes',
+                          header='Enter on a pane toggles auto-start ↔ suspended · Choose Save to finish · Esc: cancel')
+        if not selected:
+            raise ValueError('Profile save canceled')
+        if selected.get('save'):
+            return items
+        idx = selected['index']
+        if items[idx]['kind'] != 'shell':
+            items[idx]['mode'] = 'suspended' if items[idx]['mode'] == 'auto_start' else 'auto_start'
+
+
+def _save_current_session_profile(name, update=False, review=False, make_default=False):
+    from cc_hosts import HostRegistry
+    from cc_profiles import ProfileRegistry
+    launcher = str(ROOT / 'bin/command-center')
+    cmd = [launcher, 'profile', 'save', name]
+    if update:
+        cmd.append('--update')
+    if review:
+        cmd.append('--review')
+    if make_default:
+        cmd.append('--default')
+    subprocess.run(cmd, env=tool_env(), check=True)
+
+
+def profiles_menu():
+    from cc_profiles import ProfileRegistry, inspect_layout_panes
+    from cc_hosts import HostRegistry
+    inside_zellij = bool(os.environ.get('ZELLIJ'))
+    while True:
+        registry = ProfileRegistry()
+        rows = []
+        if inside_zellij:
+            rows.append(dict(name='Save current session as new profile…', save_new=True,
+                             description='Capture tabs, directories, theme, auto-start monitors, and remembered apps'))
+            if registry.profiles():
+                rows.append(dict(name='Update an existing profile from current session…', update_existing=True,
+                                 description='Backs up the previous profile first'))
+        for item in registry.profiles():
+            badge = '★ default · ' if item.get('is_default') else ''
+            desc = (f"{badge}theme={item.get('theme', 'command-center')} · "
+                    f"{item.get('auto_start_count', 0)} auto-start · "
+                    f"{item.get('suspended_count', 0)} remembered · "
+                    f"{item.get('shell_count', 0)} shells")
+            rows.append(dict(name=item['name'], profile=item['name'], description=desc, is_default=item.get('is_default')))
+        if not rows:
+            rows.append(dict(name='No profiles saved yet (open inside Zellij to save one)', noop=True))
+        selected = choose(rows, 'Profiles', header='Saved workspace profiles · Enter: actions · Esc: back')
+        if not selected or selected.get('noop'):
+            return False
+        try:
+            if selected.get('save_new'):
+                name = input('Profile name (e.g. mac-mini, laptop): ').strip()
+                if not name:
+                    continue
+                review = input('Review each pane auto-start setting before saving? [y/N]: ').strip().casefold() in ('y', 'yes')
+                default_choice = input('Set as default profile for ccenter? [y/N]: ').strip().casefold() in ('y', 'yes')
+                _save_current_session_profile(name, update=False, review=review, make_default=default_choice)
+                input('\nProfile saved. Press Enter to continue. ')
+                continue
+            if selected.get('update_existing'):
+                existing = [dict(name=item['name'], profile=item['name'],
+                                 description=f"Last updated {item.get('updated_at', 'unknown')}")
+                            for item in registry.profiles()]
+                target = choose(existing, 'Update profile', header='Choose profile to update (previous version is backed up)')
+                if not target:
+                    continue
+                confirm = choose([dict(name='Back'), dict(name='Update ' + target['profile'], confirm=True)],
+                                 'Confirm update', header='A timestamped backup will be saved before updating ' + target['profile'])
+                if not confirm or not confirm.get('confirm'):
+                    continue
+                review = input('Review each pane auto-start setting before saving? [y/N]: ').strip().casefold() in ('y', 'yes')
+                _save_current_session_profile(target['profile'], update=True, review=review)
+                input('\nProfile updated. Press Enter to continue. ')
+                continue
+            pname = selected['profile']
+            actions = []
+            if not inside_zellij:
+                actions.append(dict(name='Launch / attach profile', action='launch',
+                                    description='Opens session cc-' + pname))
+            else:
+                actions.append(dict(name='Update from current session…', action='update',
+                                    description='Saves a timestamped backup first'))
+            if selected.get('is_default'):
+                actions.append(dict(name='Clear default profile', action='clear_default'))
+            else:
+                actions.append(dict(name='Set as default profile', action='set_default',
+                                    description='Used by `ccenter` after reboot or fresh launch'))
+            actions += [
+                dict(name='Inspect panes & startup modes', action='inspect'),
+                dict(name='Delete profile…', action='delete', description='Saves a backup before removing'),
+                dict(name='Back'),
+            ]
+            action = choose(actions, pname, header='Profile: ' + clean(pname, 64))
+            if not action or 'action' not in action:
+                continue
+            act = action['action']
+            if act == 'launch':
+                os.execve(str(ROOT / 'bin/command-center'), ['command-center', '--profile', pname], tool_env())
+            elif act == 'update':
+                confirm = choose([dict(name='Back'), dict(name='Update ' + pname, confirm=True)],
+                                 'Confirm update', header='Saves a timestamped backup of ' + pname + ' before overwriting.')
+                if confirm and confirm.get('confirm'):
+                    _save_current_session_profile(pname, update=True)
+                    input('\nProfile updated. Press Enter to continue. ')
+            elif act == 'set_default':
+                registry.set_default(pname)
+            elif act == 'clear_default':
+                registry.set_default(None)
+            elif act == 'inspect':
+                layout_text = registry.read_layout(pname)
+                panes = inspect_layout_panes(layout_text, host_registry=HostRegistry(), app_registry=Registry())
+                summary_rows = [dict(name=f"[{p['mode']}] {p['tab']} · {p['label']}", description=p['cwd']) for p in panes]
+                choose(summary_rows or [dict(name='No panes found')], pname + ' panes', header='Esc or Enter: back')
+            elif act == 'delete':
+                confirm = choose([dict(name='Back'), dict(name='Delete ' + pname, confirm=True)],
+                                 'Delete profile', header='A backup will be saved in profiles/backups/ before deletion.')
+                if confirm and confirm.get('confirm'):
+                    registry.delete(pname)
         except (ValueError, OSError, subprocess.SubprocessError) as error:
             choose([dict(name='Back')], 'Could not complete action', header=clean(str(error)))
 
@@ -818,6 +955,8 @@ def apps_menu(pick=False, origin=False):
         else:
             rows += [dict(name='Remote servers…', remotes=True,
                           description='SSH tiles (nvtop, btop, shells) on sibling servers'),
+                     dict(name='Profiles…', profiles=True,
+                          description='Save, update, or set default workspace profiles'),
                      dict(name='Add to apps…', add=True), dict(name='Search folders…', folders=True),
                      dict(name='Restore hidden apps…', restore=True),
                      dict(name='Refresh discovery catalogs…', catalogs_refresh=True),
@@ -847,6 +986,9 @@ def apps_menu(pick=False, origin=False):
                     return result
                 if result:
                     return None
+                continue
+            if selected.get('profiles'):
+                profiles_menu()
                 continue
             if selected.get('catalogs'):
                 result = catalogs_menu(origin=origin)
