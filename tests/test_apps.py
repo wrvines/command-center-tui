@@ -147,7 +147,7 @@ class AppTests(unittest.TestCase):
         self.catalog(['tmux', 'zellij', 'screen', 'command-center'])
         self.assertEqual(self.registry.applications(), [])
 
-    def test_macos_system_utilities_are_not_mistaken_for_same_named_catalog_apps(self):
+    def test_system_utilities_and_awesome_cli_are_not_auto_discovered(self):
         if not Path('/usr/bin/printf').is_file():
             self.skipTest('This host has no /usr/bin/printf fixture')
         self.catalog(['printf'])
@@ -155,7 +155,10 @@ class AppTests(unittest.TestCase):
             registry = Registry(config_dir=self.base / 'config', cache_dir=self.base / 'cache',
                                 home=self.registry.home, environ={'PATH': '/usr/bin'}, system=system)
             names = {app['tool'] for app in registry.applications()}
-            self.assertEqual('printf' in names, system == 'linux')
+            self.assertNotIn('printf', names)
+        self.executable(self.bin / 'clihelper')
+        self.catalog(['clihelper'], source='awesome-cli')
+        self.assertNotIn('clihelper', {app['tool'] for app in self.registry.applications()})
 
     def brew_fixture(self):
         cellar = self.base / 'Cellar'

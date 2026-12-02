@@ -197,8 +197,9 @@ class Registry:
 
     def _catalog_names(self):
         names = set()
-        # Homebrew's general catalog contains libraries/helpers; it is not a TUI allowlist.
-        for source in ('terminal-trove', 'awesome-tuis', 'awesome-cli'):
+        # Only TUI catalogs feed auto-discovery; Homebrew and awesome-cli include
+        # general CLI utilities/libraries and remain browsable in the App Store.
+        for source in ('terminal-trove', 'awesome-tuis'):
             try:
                 target = self.cache / (source + '.json')
                 if target.stat().st_size > 64 * 1024 * 1024:
@@ -226,9 +227,9 @@ class Registry:
             if path:
                 apps[tool] = dict(tool=tool, name=name, argv=[path], builtin=True, available=True,
                                   description='Configured app · ' + path)
+        system_dirs = (Path('/usr/bin'), Path('/bin'), Path('/usr/sbin'), Path('/sbin'))
         for tool in sorted(self._catalog_names() & found.keys()):
-            system_command = self.system == 'darwin' and Path(found[tool]).parent in (
-                Path('/usr/bin'), Path('/bin'), Path('/usr/sbin'), Path('/sbin'))
+            system_command = Path(found[tool]).parent in system_dirs
             if tool not in PANEL_TOOLS and tool not in AUTO_EXCLUDE and not system_command:
                 apps[tool] = dict(tool=tool, name=tool, argv=[found[tool]], builtin=False, available=True,
                                   description='Discovered from catalog · ' + found[tool])
