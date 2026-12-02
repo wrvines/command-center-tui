@@ -222,7 +222,11 @@ def load_catalog(source, refresh=False, cache_dir=None, fetch=None):
     except (ValueError, OSError, csv.Error, ET.ParseError, subprocess.TimeoutExpired) as error:
         if cached:
             return dict(cached, stale=True, warning=clean(str(error), 300))
-        raise ValueError(SOURCES[source]['name'] + ' is unavailable: ' + clean(str(error), 300)) from error
+        detail = clean(str(error), 300)
+        if source == 'terminal-trove' and '403' in detail:
+            detail = ("blocked by Cloudflare browser check on terminaltrove.com; "
+                      "use 'Open catalog in browser' or browse Awesome TUIs / Awesome CLI / Homebrew")
+        raise ValueError(SOURCES[source]['name'] + ' is unavailable: ' + detail) from error
 
 
 def picker_env():

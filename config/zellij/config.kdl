@@ -40,8 +40,8 @@ ui {
 keybinds {
     normal {
         bind "d" { Detach; }
-        // Ctrl-g, then a: native floating app/catalog menu, closed when it exits.
-        bind "a" {
+        // Ctrl-g, then a (or A): native floating app/catalog menu, closed when it exits.
+        bind "a" "A" {
             Run "{{CC_LAUNCHER}}" "apps" "--inline" {
                 floating true
                 close_on_exit true

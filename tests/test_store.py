@@ -86,10 +86,17 @@ class FavoritesCategoriesAndKeybindsTests(unittest.TestCase):
         text = cc.zellij_config_content("linux")
         self.assertNotIn("{{CC_PANEL}}", text)
         self.assertNotIn("{{CC_LAUNCHER}}", text)
+        self.assertIn('bind "a" "A"', text)
         self.assertIn(cc.kdl_string(ROOT / "bin/cc-panel"), text)
         self.assertIn('direction "Right"', text)
         self.assertIn('direction "Down"', text)
         self.assertIn('bind "s" { NewPane; SwitchToMode "Locked"; }', text)
+
+    def test_terminal_trove_403_reports_cloudflare_block_clearly(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "Cloudflare browser check"):
+                catalogs.load_catalog("terminal-trove", cache_dir=Path(temp),
+                                      fetch=lambda url: (_ for _ in ()).throw(ValueError("HTTP 403")))
 
 
 class GitHubStoreInstallTests(unittest.TestCase):

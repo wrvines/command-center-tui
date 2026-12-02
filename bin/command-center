@@ -427,7 +427,12 @@ def main():
                 raise ValueError("Open " + args.action + " from an interactive terminal")
             response_file = selection_response(args.return_selection)
             is_pick = args.action == "apps" and args.pick
-            target = cc_catalogs.floating_menu_target() if not response_file and not is_pick else None
+            target = None
+            if not response_file and not is_pick:
+                try:
+                    target = cc_catalogs.floating_menu_target()
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    target = None
             if args.action == "hosts":
                 selection = cc_catalogs.hosts_menu(origin=bool(response_file or target))
             else:
