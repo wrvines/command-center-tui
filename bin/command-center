@@ -518,7 +518,7 @@ def main():
         if not spawn_pane:
             os.execve(st_argv[0], ["cc-store", *st_argv[1:]], tool_env())
         multiplexer = inside()
-        command = multiplexer + ["action", "new-pane"]
+        command = multiplexer + ["action", "new-pane", "--close-on-exit"]
         if args.floating:
             command += ["--floating"]
         if args.direction:
@@ -545,7 +545,7 @@ def main():
         if not spawn_pane:
             os.execve(ov_argv[0], ["cc-overview", *ov_argv[1:]], tool_env())
         multiplexer = inside()
-        command = multiplexer + ["action", "new-pane"]
+        command = multiplexer + ["action", "new-pane", "--close-on-exit"]
         if args.floating:
             command += ["--floating"]
         if args.direction:

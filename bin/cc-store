@@ -33,13 +33,14 @@ def main():
         return 0
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("Open the Visual App Store from an interactive terminal, or use --list")
-    vpy = venv_python()
-    if Path(sys.executable).resolve() != vpy.resolve() and has_textual(vpy):
-        os.execve(str(vpy), [str(vpy), str(Path(__file__).resolve()), *sys.argv[1:]], os.environ)
     try:
         import textual  # noqa: F401
         return run_textual_store(initial_tab=args.tab, initial_query=args.query)
     except ImportError:
+        vpy = venv_python()
+        if os.environ.get("CC_VENV_REEXEC") != "1" and has_textual(vpy):
+            env = dict(os.environ, CC_VENV_REEXEC="1")
+            os.execve(str(vpy), [str(vpy), str(Path(__file__).resolve()), *sys.argv[1:]], env)
         print("Textual is not installed yet — falling back to fzf App Menu. Run 'ccenter store --setup-tui' for the rich visual UI.", flush=True)
         os.execve(str(ROOT / "bin/command-center"), ["command-center", "apps", "--inline"], tool_env())
 

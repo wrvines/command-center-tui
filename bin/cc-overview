@@ -35,14 +35,14 @@ def main():
         print(render_plain_snapshot(collect_all(), show_setup_hint=not has_textual(venv_python())))
         return 0
     if not args.plain:
-        vpy = venv_python()
-        if Path(sys.executable).resolve() != vpy.resolve() and has_textual(vpy):
-            os.execve(str(vpy), [str(vpy), str(Path(__file__).resolve()), *sys.argv[1:]], os.environ)
         try:
             import textual  # noqa: F401
             return run_textual_ui(interval=args.interval)
         except ImportError:
-            pass
+            vpy = venv_python()
+            if os.environ.get("CC_VENV_REEXEC") != "1" and has_textual(vpy):
+                env = dict(os.environ, CC_VENV_REEXEC="1")
+                os.execve(str(vpy), [str(vpy), str(Path(__file__).resolve()), *sys.argv[1:]], env)
     return run_plain_loop(interval=args.interval)
 
 

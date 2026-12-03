@@ -373,6 +373,7 @@ def run_textual_store(initial_tab="installed", initial_query=""):
             Binding("u", "uninstall_selected", "Uninstall"),
             Binding("o", "copy_url", "URL"),
             Binding("R", "refresh_tab", "Refresh"),
+            Binding("escape", "back_or_quit", "Back/Quit", show=False),
             Binding("q", "quit", "Quit"),
         ]
 
@@ -410,6 +411,14 @@ def run_textual_store(initial_tab="installed", initial_query=""):
 
         def on_mount(self):
             self._load_active_tab(refresh=False)
+            self.query_one("#left-pane", ListView).focus()
+
+        def action_back_or_quit(self):
+            search = self.query_one("#search-input", Input)
+            if self.focused is search:
+                self.query_one("#left-pane", ListView).focus()
+            else:
+                self.exit()
 
         def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated):
             if event.pane and event.pane.id:
