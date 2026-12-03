@@ -36,7 +36,9 @@ case "$panel" in
     opencode|pi|codex|yazi|abtop|amp) need "$panel"; exec "$panel" "$@" ;;
     btop)
         need btop
+        btop_help="$(btop --help 2>&1 || true)"
         btop_config="$CC_CONFIG/btop.conf"
+        btop_args=()
         if [[ "${1:-}" == "--compact" ]]; then
             shift
             btop_config="$CC_CONFIG/btop-compact.conf"
@@ -47,9 +49,19 @@ case "$panel" in
                     cat "$CC_ROOT/config/btop/btop-compact.conf" > "$btop_config") 2>/dev/null ||
                     [[ -f "$btop_config" ]] || fallback "Cannot initialize compact btop preferences at $btop_config."
             fi
-            set -- --preset 1 "$@"
+            if [[ "$btop_help" == *"--preset"* ]]; then
+                btop_args+=(--preset 1)
+            elif [[ "$btop_help" == *"-p"* ]]; then
+                btop_args+=(-p 1)
+            fi
         fi
-        exec btop --config "$btop_config" --themes-dir "$CC_ROOT/config/btop/themes" "$@"
+        if [[ "$btop_help" == *"--config"* ]]; then
+            btop_args+=(--config "$btop_config")
+        fi
+        if [[ "$btop_help" == *"--themes-dir"* ]]; then
+            btop_args+=(--themes-dir "$CC_ROOT/config/btop/themes")
+        fi
+        exec btop "${btop_args[@]}" "$@"
         ;;
     newsboat)
         need newsboat
