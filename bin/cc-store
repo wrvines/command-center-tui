@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Rich visual Textual App Store launcher (shares private venv with cc-overview; falls back to fzf)."""
+import argparse
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from cc import ROOT, tool_env
+from cc_overview_tui import has_textual, setup_tui_venv, venv_python
+from cc_store_tui import STORE_TABS, build_installed_items, build_remote_items, run_textual_store
+
+
+def parser():
+    p = argparse.ArgumentParser(description="Visual App Store TUI (Textual in private venv, with fzf fallback).")
+    p.add_argument("--tab", choices=[t[0] for t in STORE_TABS], default="installed", help="Initial tab to display")
+    p.add_argument("--query", default="", help="Initial search text")
+    p.add_argument("--setup-tui", action="store_true", help="Install Textual into the private Command Center venv")
+    p.add_argument("--list", action="store_true", help="Print installed & favorite items without opening a TUI")
+    return p
+
+
+def main():
+    args = parser().parse_args()
+    if args.setup_tui:
+        setup_tui_venv()
+        return 0
+    if args.list:
+        items = build_remote_items() if args.tab == "remotes" else build_installed_items()
+        for item in items:
+            star = "*" if item.get("favorite") else " "
+            print(f"{star}\t{item['name']}\t{item.get('category', '')}\t{item.get('description', '')}")
+        return 0
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise ValueError("Open the Visual App Store from an interactive terminal, or use --list")
+    vpy = venv_python()
+    if Path(sys.executable).resolve() != vpy.resolve() and has_textual(vpy):
+        os.execve(str(vpy), [str(vpy), str(Path(__file__).resolve()), *sys.argv[1:]], os.environ)
+    try:
+        import textual  # noqa: F401
+        return run_textual_store(initial_tab=args.tab, initial_query=args.query)
+    except ImportError:
+        print("Textual is not installed yet — falling back to fzf App Menu. Run 'ccenter store --setup-tui' for the rich visual UI.", flush=True)
+        os.execve(str(ROOT / "bin/command-center"), ["command-center", "apps", "--inline"], tool_env())
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main() or 0)
+    except (ValueError, OSError) as error:
+        print("cc-store: " + str(error), file=sys.stderr)
+        sys.exit(1)

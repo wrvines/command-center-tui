@@ -73,6 +73,10 @@ For GitHub-hosted tools found in any catalog (or via CLI), Command Center can in
 ```sh
 ccenter apps install-github owner/repo
 ccenter apps install-github https://github.com/owner/repo --clone
+
+# Or launch the rich tabbed Textual Visual App Store (shares the private venv with `ccenter overview`):
+ccenter store --setup-tui   # one-time if not already installed via `ccenter overview --setup-tui`
+ccenter store
 ```
 
 ## Local and remote hosts

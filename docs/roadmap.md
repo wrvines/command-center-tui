@@ -29,11 +29,13 @@ The data layer (`hosts.json`, `apps.json`, `profiles/`) stays lightweight and st
   - Concurrent stdlib telemetry collector ([lib/cc_telemetry.py](../lib/cc_telemetry.py)) across the local AI Hub and all hosts in `hosts.json`: CPU/RAM/Disk/uptime, `nvidia-smi` GPU metrics, `llama-server` (`/health`, `/v1/models`, `/slots`) endpoints, active AI agent harnesses, Docker containers, and tracked systemd services — plus `ccenter overview --json` for future frontends (such as a Go Bubble Tea comparison UI).
   - Rich **Textual** dashboard ([lib/cc_overview_tui.py](../lib/cc_overview_tui.py), installed on demand into a private `~/.local/share/command-center/venv/` via `ccenter overview --setup-tui`) with responsive 2-column server cards, `oh-my-pi` styling, mouse + keyboard focus, one-key Zellij drill-down (`n` `nvtop`, `b` `btop`, `s` shell), automatic fallback to a zero-dependency live plain view, and auto-start classification in Phase 2 profiles. See [remote hosts and overview](remotes.md).
 
+- **Phase 4 (Part 2) — Rich Visual Textual App Store TUI**:
+  - Tabbed visual App Store ([lib/cc_store_tui.py](../lib/cc_store_tui.py), `ccenter store`, sharing `~/.local/share/command-center/venv/` with `ccenter overview` and falling back cleanly to fzf if not installed): `★ Installed`, `Awesome TUIs`, `Awesome CLI`, `Homebrew`, and `Remote Servers` tabs, live search, detail & GitHub release/README preview pane, confirmation modals for Homebrew / GitHub Release binary / GitHub repo clone installs into `~/.local/share/command-center/apps/<name>/`, managed-folder uninstall, favorite pinning, and one-key tiled/floating Zellij launch.
+
 ## Planned, not implemented
 
-### Phase 4 (Part 2) — Rich Visual App Store TUI & Future Comparisons
-1. **Rich visual App Store TUI** (Textual, sharing the same private venv): Tabbed categories, favorites bar, richer release/README preview, and visual install progress backed by `apps.json` and `~/.local/share/command-center/apps/<name>/`.
-2. **Optional Go Bubble Tea frontend comparison**: Alternative compiled frontend consuming `ccenter overview --json` to compare ergonomics and feel side by side with Textual.
+### Future comparisons & refinements
+1. **Optional Go Bubble Tea frontend comparison**: Alternative compiled frontend consuming `ccenter overview --json` to compare ergonomics and feel side by side with Textual.
 
 ### Additional future refinements
 - Reviewed `oh-my-pi` palette adapters for full/compact `btop`, Lazygit, and Newsboat, plus optional persistent theme switching with backup/rollback.

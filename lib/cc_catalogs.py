@@ -310,12 +310,13 @@ def configured_app(row):
 
 
 def launch_app(tool, placement):
-    if tool == 'overview':
+    if tool in ('overview', 'store'):
+        helper = str(ROOT / ('bin/cc-overview' if tool == 'overview' else 'bin/cc-store'))
         if placement == 'current':
-            os.execve(str(ROOT / 'bin/cc-overview'), ['cc-overview'], tool_env())
+            os.execve(helper, [Path(helper).name], tool_env())
         if placement not in ('new', 'floating') or not os.environ.get('ZELLIJ'):
             raise ValueError('Open the command center first to launch a new or floating pane')
-        subprocess.run([str(ROOT / 'bin/command-center'), 'overview',
+        subprocess.run([str(ROOT / 'bin/command-center'), tool,
                         '--floating' if placement == 'floating' else '--tiled'],
                        env=tool_env(), check=True)
         return
@@ -1206,6 +1207,8 @@ def apps_menu(pick=False, origin=False):
                           description='Save, update, or set default workspace profiles'),
                      dict(name='Browse catalogs / App Store…', catalogs=True, category='App Store',
                           description='Terminal Trove · Awesome TUIs · Awesome CLI/TUI Apps · Homebrew · GitHub'),
+                     dict(name='Visual App Store (Textual)', visual_store=True, category='App Store',
+                          description='Tabbed visual store with favorites, release previews & managed installs'),
                      dict(name='Add to apps…', add=True, category='Manage'),
                      dict(name='Search folders…', folders=True, category='Manage'),
                      dict(name='Restore hidden apps…', restore=True, category='Manage'),
@@ -1242,6 +1245,16 @@ def apps_menu(pick=False, origin=False):
                 return
             if selected.get('refresh'):
                 continue
+            if selected.get('visual_store'):
+                actions = app_actions('store', origin=origin)
+                actions.append(dict(name='Back'))
+                action = choose(actions, 'Visual App Store', header='Tabbed Textual App Store (falls back to fzf if not installed)')
+                if not action or 'action' not in action:
+                    continue
+                if action['action'] == 'current' and origin:
+                    return 'store'
+                launch_app('store', action['action'])
+                return
             if selected.get('overview'):
                 actions = app_actions('overview', origin=origin)
                 actions.append(dict(name='Back'))

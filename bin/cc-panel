@@ -31,6 +31,7 @@ case "$panel" in
         ;;
     shell) exec "$CC_ROOT/bin/cc-shell" ;;
     overview) exec "$CC_ROOT/bin/cc-overview" "$@" ;;
+    store) exec "$CC_ROOT/bin/cc-store" "$@" ;;
     hermes) need hermes; exec hermes chat "$@" ;;
     opencode|pi|codex|yazi|abtop|amp) need "$panel"; exec "$panel" "$@" ;;
     btop)

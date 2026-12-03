@@ -32,7 +32,7 @@ BUILTIN_CATEGORIES = {
 }
 KNOWN_MONITOR_APPS = frozenset({'nvtop', 'htop', 'glances', 'nvitop', 'iotop', 'iftop', 'bandwhich', 'btm', 'bottom', 'ctop', 'gtop', 'zenith', 'atop'})
 KNOWN_DEV_APPS = frozenset({'gitui', 'tig', 'ranger', 'lf', 'nnn', 'mc', 'helix', 'hx', 'micro', 'nvim', 'vim', 'k9s', 'oxker', 'posting', 'atac', 'harlequin', 'rainfrog'})
-PANEL_TOOLS = ('shell', 'overview', *BUILTINS, 'weather', 'logs', 'services')
+PANEL_TOOLS = ('shell', 'overview', 'store', *BUILTINS, 'weather', 'logs', 'services')
 APP_ID = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9+_.@-]{0,127}\Z')
 FORMULA = re.compile(r'[a-z0-9][a-z0-9+_.@-]{0,199}\Z')
 REMOTE_FAV = re.compile(r'remote:[a-z0-9][a-z0-9_.-]{0,63}:[a-z0-9][a-z0-9+_.@-]{0,127}\Z')

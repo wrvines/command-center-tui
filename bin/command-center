@@ -127,6 +127,15 @@ def parser():
     ov_place.add_argument("--tiled", action="store_true", help="Open in a new tiled Zellij pane")
     ov_place.add_argument("--floating", action="store_true", help="Open in a floating Zellij pane")
     ov_place.add_argument("--direction", choices=("right", "down"), help="Open in a split in the given direction")
+    store_cmd = sub.add_parser("store", help="Open the rich visual Textual App Store (tabs, favorites, previews, installs)")
+    store_cmd.add_argument("--tab", choices=("installed", "awesome-tuis", "awesome-cli", "homebrew", "remotes"), default="installed")
+    store_cmd.add_argument("--query", default="", help="Initial search query")
+    store_cmd.add_argument("--setup-tui", action="store_true", help="Install Textual into the private Command Center venv")
+    store_cmd.add_argument("--list", action="store_true", help="Print installed & favorite store items without opening a TUI")
+    st_place = store_cmd.add_mutually_exclusive_group()
+    st_place.add_argument("--tiled", action="store_true", help="Open in a new tiled Zellij pane")
+    st_place.add_argument("--floating", action="store_true", help="Open in a floating Zellij pane")
+    st_place.add_argument("--direction", choices=("right", "down"), help="Open in a split in the given direction")
     remote = sub.add_parser("remote", help="Open an SSH tool or shell on a registered remote host")
     remote.add_argument("host", help="Registered remote host identifier")
     remote.add_argument("tool", nargs="?", default=None, help="Remote tool name (default: shell)")
@@ -497,6 +506,29 @@ def main():
         if args.refresh and not args.source:
             raise ValueError("Choose --source NAME when using --refresh")
         return cc_catalogs.run_catalogs(args)
+    if args.action == "store":
+        st_argv = [str(ROOT / "bin/cc-store"), "--tab", args.tab]
+        if args.query:
+            st_argv += ["--query", args.query]
+        if args.setup_tui:
+            st_argv.append("--setup-tui")
+        if args.list:
+            st_argv.append("--list")
+        spawn_pane = any((args.tiled, args.floating, args.direction))
+        if not spawn_pane:
+            os.execve(st_argv[0], ["cc-store", *st_argv[1:]], tool_env())
+        multiplexer = inside()
+        command = multiplexer + ["action", "new-pane"]
+        if args.floating:
+            command += ["--floating"]
+        if args.direction:
+            command += ["--direction", args.direction]
+        env = tool_env()
+        launch = ["/usr/bin/env", *[key + '=' + env[key] for key in ('PATH', 'CC_ROOT', 'CC_CONFIG', 'CC_DATA', 'CC_CACHE')],
+                  *st_argv]
+        command += ["--", *launch]
+        subprocess.run(command, env=env, check=True)
+        return 0
     if args.action == "overview":
         ov_argv = [str(ROOT / "bin/cc-overview")]
         if args.as_json:

@@ -17,6 +17,7 @@ import cc_apps as apps
 import cc_catalogs as catalogs
 import cc_hosts as hosts
 import cc_store as store
+import cc_store_tui as store_tui
 
 
 class FavoritesCategoriesAndKeybindsTests(unittest.TestCase):
@@ -222,6 +223,57 @@ class GitHubStoreInstallTests(unittest.TestCase):
         self.assertEqual(cloned["dir"], data_dir / "apps/cooltui")
         self.assertIn("Cool TUI", cloned["readme"])
         self.assertEqual([p.name for p in cloned["executables"]], ["cooltui"])
+
+
+class VisualAppStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="cc-store-tui-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+        self.bin = self.base / "bin"
+        self.bin.mkdir()
+        app = self.bin / "btop"
+        app.write_text("#!/bin/sh\nexit 0\n")
+        app.chmod(0o755)
+        self.app_reg = apps.Registry(
+            config_dir=self.base / "config", cache_dir=self.base / "cache",
+            data_dir=self.base / "data", home=self.base / "home", environ={"PATH": str(self.bin)},
+        )
+        self.host_reg = hosts.HostRegistry(config_dir=self.base / "config", home=self.base / "home")
+        self.host_reg.add_host("llm", "llm-box", name="LLM Inference", role="llm", tools=["nvtop"])
+        self.app_reg.pin("remote:llm:nvtop")
+
+    def test_store_items_filtering_and_markup_escaping(self):
+        installed = store_tui.build_installed_items(app_registry=self.app_reg, host_registry=self.host_reg)
+        self.assertEqual(installed[0]["kind"], "remote")
+        self.assertTrue(installed[0]["favorite"])
+        self.assertEqual(installed[1]["id"], "btop")
+
+        remotes = store_tui.build_remote_items(app_registry=self.app_reg, host_registry=self.host_reg)
+        self.assertEqual([r["tool"] for r in remotes], ["nvtop", None])
+        self.assertTrue(remotes[0]["favorite"])
+
+        filtered = store_tui.filter_store_items(installed, "llm nvtop")
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0]["host"], "llm")
+
+        # Untrusted brackets in catalog text must be escaped so Rich markup cannot be injected
+        detail = store_tui.format_item_detail(
+            dict(kind="catalog", name="tool[red]bad", category="TUI",
+                 description="desc [bold]x[/bold]", url="https://github.com/owner/tool"),
+            release_info=dict(tag="v1.0", matched_assets=[dict(name="tool-linux-x86_64.tar.gz", size=20480)], body="Fixed [bug]"),
+        )
+        self.assertIn(r"tool\[red]bad", detail)
+        self.assertIn(r"\[bold]x\[/bold]", detail)
+        self.assertIn("tool-linux-x86_64.tar.gz", detail)
+
+    def test_store_cli_list_works_without_tty_or_textual(self):
+        env = dict(os.environ, COMMAND_CENTER_HOME=str(self.base), PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
+        res = subprocess.run([str(ROOT / "bin/command-center"), "store", "--list"],
+                             env=env, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("llm: nvtop", res.stdout)
+        self.assertIn("btop", res.stdout)
 
 
 if __name__ == "__main__":
