@@ -30,10 +30,15 @@ def setup_tui_venv(data_dir=None):
     venv_dir = base / "venv"
     venv_dir.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     py = venv_python(base)
-    if not py.is_file():
+    pip = venv_dir / "bin" / "pip"
+    if not py.is_file() or not pip.is_file():
+        if venv_dir.exists() and not venv_dir.is_symlink():
+            shutil.rmtree(venv_dir)
         print(f"Creating private TUI environment at {venv_dir}…", flush=True)
         res = subprocess.run([sys.executable, "-m", "venv", str(venv_dir)], capture_output=True, text=True)
         if res.returncode != 0:
+            if venv_dir.exists() and not venv_dir.is_symlink():
+                shutil.rmtree(venv_dir)
             hint = "On Debian/Ubuntu, install python3-venv first: sudo apt install -y python3-venv"
             raise ValueError(f"Could not create venv: {sanitize(res.stderr or res.stdout).strip()}\n{hint}")
     print("Installing Textual into the private Command Center environment…", flush=True)
