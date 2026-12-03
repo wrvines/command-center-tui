@@ -289,6 +289,102 @@ def run_textual_store(initial_tab="installed", initial_query=""):
         def on_button_pressed(self, event: Button.Pressed):
             self.dismiss(event.button.id == "confirm")
 
+    class HostFormModal(ModalScreen):
+        CSS = """
+        HostFormModal {
+            align: center middle;
+            background: rgba(0, 0, 0, 0.78);
+        }
+        #host-form-box {
+            width: 76;
+            max-width: 92%;
+            height: auto;
+            background: #0a0a0a;
+            border: heavy #00ff00;
+            padding: 1 2;
+        }
+        #host-form-title {
+            color: #00aaff;
+            text-style: bold;
+            margin-bottom: 1;
+        }
+        .form-label {
+            color: #00ffcc;
+            margin-top: 1;
+        }
+        #host-form-error {
+            color: #ff4444;
+            margin-top: 1;
+        }
+        #host-form-actions {
+            height: auto;
+            align-horizontal: right;
+            margin-top: 1;
+        }
+        #host-form-actions Button {
+            margin-left: 1;
+        }
+        """
+        BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+        def __init__(self, existing=None):
+            super().__init__()
+            self.existing = existing
+
+        def compose(self) -> ComposeResult:
+            ex = self.existing or {}
+            is_edit = bool(self.existing)
+            title = f"Edit Remote Host: {ex.get('id', '')}" if is_edit else "Add Remote Host"
+            default_tools = ",".join(sorted(ex.get("tools", {}).keys())) if is_edit else "nvtop,btop"
+            with Vertical(id="host-form-box"):
+                yield Static(title, id="host-form-title")
+                yield Static("Short Host ID (e.g. llm, media, games):", classes="form-label")
+                yield Input(value=ex.get("id", ""), placeholder="llm", id="hf-id", disabled=is_edit)
+                yield Static("SSH Target (alias or user@ip, e.g. will@192.168.0.12):", classes="form-label")
+                yield Input(value=ex.get("target", ""), placeholder="will@192.168.0.12", id="hf-target")
+                yield Static("Display Name:", classes="form-label")
+                yield Input(value=ex.get("name", ""), placeholder="LLM Inference", id="hf-name")
+                yield Static("Role (llm, media, games, server):", classes="form-label")
+                yield Input(value=ex.get("role", ""), placeholder="llm", id="hf-role")
+                if not is_edit:
+                    yield Static("Starter Tools (comma-separated):", classes="form-label")
+                    yield Input(value=default_tools, placeholder="nvtop,btop", id="hf-tools")
+                yield Static("", id="host-form-error")
+                with Horizontal(id="host-form-actions"):
+                    yield Button("Cancel", id="hf-cancel", variant="default")
+                    yield Button("Save Host", id="hf-save", variant="success")
+
+        def action_cancel(self):
+            self.dismiss(None)
+
+        def on_button_pressed(self, event: Button.Pressed):
+            if event.button.id == "hf-cancel":
+                self.dismiss(None)
+                return
+            if event.button.id == "hf-save":
+                hid = self.query_one("#hf-id", Input).value.strip()
+                target = self.query_one("#hf-target", Input).value.strip()
+                name = self.query_one("#hf-name", Input).value.strip() or hid
+                role = self.query_one("#hf-role", Input).value.strip()
+                tools_list = None
+                if not self.existing:
+                    raw_tools = self.query_one("#hf-tools", Input).value.strip()
+                    tools_list = [t.strip() for t in raw_tools.split(",") if t.strip()]
+                try:
+                    hreg = HostRegistry()
+                    if self.existing:
+                        hreg.add_host(
+                            self.existing["id"], target, name=name, role=role,
+                            description=self.existing.get("description", ""),
+                            port=self.existing.get("port"), replace=True,
+                        )
+                        saved_id = self.existing["id"]
+                    else:
+                        saved_id = hreg.add_host(hid, target, name=name, role=role, tools=tools_list)
+                    self.dismiss(saved_id)
+                except ValueError as error:
+                    self.query_one("#host-form-error", Static).update(str(error))
+
     class StoreRow(ListItem):
         def __init__(self, item):
             super().__init__()
@@ -370,6 +466,8 @@ def run_textual_store(initial_tab="installed", initial_query=""):
             Binding("g", "inspect_release", "Release"),
             Binding("i", "install_selected", "Install"),
             Binding("c", "clone_selected", "Clone"),
+            Binding("a", "add_host", "+Host"),
+            Binding("e", "edit_host", "Edit Host"),
             Binding("u", "uninstall_selected", "Uninstall"),
             Binding("o", "copy_url", "URL"),
             Binding("R", "refresh_tab", "Refresh"),
@@ -406,6 +504,8 @@ def run_textual_store(initial_tab="installed", initial_query=""):
                         yield Button("★ Pin", id="btn-pin", variant="default")
                         yield Button("Install", id="btn-install", variant="primary")
                         yield Button("Clone", id="btn-clone", variant="default")
+                        yield Button("+ Host", id="btn-add-host", variant="default")
+                        yield Button("Edit Host", id="btn-edit-host", variant="default")
                         yield Button("Uninstall", id="btn-uninstall", variant="error")
             yield Footer()
 
@@ -532,6 +632,8 @@ def run_textual_store(initial_tab="installed", initial_query=""):
                 "btn-pin": self.action_toggle_pin,
                 "btn-install": self.action_install_selected,
                 "btn-clone": self.action_clone_selected,
+                "btn-add-host": self.action_add_host,
+                "btn-edit-host": self.action_edit_host,
                 "btn-uninstall": self.action_uninstall_selected,
             }
             fn = mapping.get(event.button.id)
@@ -791,6 +893,33 @@ def run_textual_store(initial_tab="installed", initial_query=""):
             sys.stdout.write(f"\033]52;c;{encoded}\007")
             sys.stdout.flush()
             self.notify(f"Copied URL: {url}")
+
+        def action_add_host(self):
+            def on_saved(saved_id):
+                if saved_id:
+                    self.tab_cache.pop("remotes", None)
+                    self.tab_cache.pop("installed", None)
+                    self.notify(f"Saved remote host '{saved_id}'")
+                    self._load_active_tab(refresh=False)
+            self.push_screen(HostFormModal(existing=None), on_saved)
+
+        def action_edit_host(self):
+            item = self.selected_item
+            if not item or item.get("kind") != "remote":
+                self.notify("Select a remote host item on the Remote Servers tab to edit it", severity="warning")
+                return
+            try:
+                record = HostRegistry().get(item["host"])
+            except ValueError as error:
+                self.notify(str(error), severity="error")
+                return
+            def on_saved(saved_id):
+                if saved_id:
+                    self.tab_cache.pop("remotes", None)
+                    self.tab_cache.pop("installed", None)
+                    self.notify(f"Updated remote host '{saved_id}'")
+                    self._load_active_tab(refresh=False)
+            self.push_screen(HostFormModal(existing=record), on_saved)
 
         def action_refresh_tab(self):
             self._load_active_tab(refresh=True)

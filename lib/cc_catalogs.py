@@ -492,6 +492,41 @@ def add_host_tool_menu(host):
                           name=selected['name'], auto_start=selected['auto_start'])
 
 
+def edit_host_menu(host):
+    from cc_hosts import HostRegistry
+    registry = HostRegistry()
+    record = registry.get(host)
+    print(f"\nEditing remote host '{record['id']}' (press Enter to keep current value):", flush=True)
+    target = input(f"SSH target [{clean(record['target'], 160)}]: ").strip() or record['target']
+    label = input(f"Display name [{clean(record['name'], 160)}]: ").strip() or record['name']
+    role = input(f"Role [{clean(record.get('role', ''), 64)}]: ").strip()
+    if not role:
+        role = record.get('role', '')
+    registry.add_host(
+        record['id'],
+        target,
+        name=label,
+        role=role,
+        description=record.get('description', ''),
+        port=record.get('port'),
+        replace=True,
+    )
+
+
+def add_host_endpoint_menu(host):
+    from cc_hosts import HostRegistry
+    registry = HostRegistry()
+    print(f"\nAdd LLM/HTTP endpoint on '{host}':", flush=True)
+    name = input('Endpoint label (e.g. llama-1): ').strip()
+    if not name:
+        return
+    url = input('Base URL (e.g. http://127.0.0.1:8080): ').strip()
+    if not url:
+        return
+    kind = input('Type [llama-server]: ').strip() or 'llama-server'
+    registry.add_endpoint(host, name, url, kind=kind, replace=True)
+
+
 def host_tools_menu(host, origin=False, pick=False):
     from cc_hosts import HostRegistry
     while True:
@@ -506,7 +541,11 @@ def host_tools_menu(host, origin=False, pick=False):
                          description='Interactive SSH shell on ' + record['target']))
         if not pick:
             rows += [
+                dict(name='Edit this host…', edit_host=True,
+                     description='Change SSH target, display name, or role'),
                 dict(name='Add remote tool…', add_tool=True),
+                dict(name='Add LLM endpoint…', add_endpoint=True,
+                     description='Track a llama-server / OpenAI / Ollama endpoint in overview'),
                 dict(name='Remove remote tool…', remove_tool=True),
                 dict(name='Remove this host…', remove_host=True),
             ]
@@ -517,6 +556,12 @@ def host_tools_menu(host, origin=False, pick=False):
         if not selected:
             return False
         try:
+            if selected.get('edit_host'):
+                edit_host_menu(record['id'])
+                continue
+            if selected.get('add_endpoint'):
+                add_host_endpoint_menu(record['id'])
+                continue
             if selected.get('add_tool'):
                 add_host_tool_menu(record['id'])
                 continue
@@ -713,9 +758,8 @@ def hosts_menu(origin=False, pick=False):
                 parts.append(f"{len(record['endpoints'])} LLM endpoint(s)")
             parts.append(tools)
             rows.append(dict(name=record['name'], id=record['id'], description=' · '.join(parts)))
-        if not pick:
-            rows.append(dict(name='Add remote host…', add=True,
-                             description='Import from ~/.ssh/config or enter an SSH target'))
+        rows.append(dict(name='Add remote host…', add=True,
+                         description='Import from ~/.ssh/config or enter an SSH target'))
         selected = choose(rows, 'Remote servers',
                           header='SSH-linked sibling servers · Enter: pick tool · Esc: back')
         if not selected:
