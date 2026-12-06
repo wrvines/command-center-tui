@@ -16,6 +16,41 @@ THEMES = ("command-center", "oh-my-pi")
 LOCAL_MONITOR_TOOLS = frozenset(DEFAULT_AUTO_START_TOOLS)
 SHELL_NAMES = frozenset({"sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "cc-shell"})
 ENV_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*\Z")
+DEFAULT_SWAP_LAYOUTS_KDL = '''    swap_tiled_layout name="vertical-stack" {
+        tab {
+            pane split_direction="horizontal" {
+                children
+            }
+        }
+    }
+    swap_tiled_layout name="side-by-side" {
+        tab {
+            pane split_direction="vertical" {
+                children
+            }
+        }
+    }
+    swap_tiled_layout name="accordion" {
+        tab {
+            pane stacked=true {
+                children
+            }
+        }
+    }
+'''
+
+
+def ensure_swap_layouts(layout_text):
+    """Ensure saved profiles include swap_tiled_layout definitions for one-key pane rearranging."""
+    if "swap_tiled_layout" in layout_text:
+        return layout_text
+    close = layout_text.rfind("}")
+    if close == -1:
+        return layout_text
+    prefix = layout_text[:close]
+    if prefix and not prefix.endswith("\n"):
+        prefix += "\n"
+    return prefix + DEFAULT_SWAP_LAYOUTS_KDL + layout_text[close:]
 
 
 def _parse_kdl_tokens(text):
@@ -371,10 +406,27 @@ def classify_pane(command, args, host_registry=None, app_registry=None, shell_fo
 def _scan_kdl_leaf_panes(layout_text):
     """Locate every leaf terminal pane in a KDL layout along with its tab metadata and byte span."""
     panes = []
+    # Find swap layout blocks to skip them (they describe arrangement slots, not live panes).
+    skip_spans = []
+    pos = 0
+    n = len(layout_text)
+    while pos < n:
+        sm = re.search(r'(?m)^[ \t]*swap_(?:tiled|floating)_layout\b[^\n{]*\{', layout_text[pos:])
+        if not sm:
+            break
+        open_b = pos + sm.end() - 1
+        close_b = _find_matching_brace(layout_text, open_b)
+        if close_b == -1:
+            break
+        skip_spans.append((pos + sm.start(), close_b + 1))
+        pos = close_b + 1
+
+    def is_skipped(offset):
+        return any(s <= offset < e for s, e in skip_spans)
+
     # Find tab blocks first so each leaf pane knows its tab name and index.
     tab_spans = []
     pos = 0
-    n = len(layout_text)
     tab_index = 0
     while pos < n:
         match = re.search(r'(?m)^([ \t]*)tab\b([^\n{]*)\{', layout_text[pos:])
@@ -385,10 +437,11 @@ def _scan_kdl_leaf_panes(layout_text):
         close_brace = _find_matching_brace(layout_text, open_brace)
         if close_brace == -1:
             break
-        props = _parse_kdl_tokens(match.group(2))
-        tab_name = next((tok[2] for tok in props if tok[0] == 'prop' and tok[1] == 'name'), f"Tab {tab_index + 1}")
-        tab_spans.append((tab_index, tab_name, start, close_brace + 1))
-        tab_index += 1
+        if not is_skipped(start):
+            props = _parse_kdl_tokens(match.group(2))
+            tab_name = next((tok[2] for tok in props if tok[0] == 'prop' and tok[1] == 'name'), f"Tab {tab_index + 1}")
+            tab_spans.append((tab_index, tab_name, start, close_brace + 1))
+            tab_index += 1
         pos = close_brace + 1
 
     def tab_for(offset):
@@ -407,6 +460,9 @@ def _scan_kdl_leaf_panes(layout_text):
         indent = match.group(1)
         rest = match.group(2)
         line_end = pos + match.end()
+        if is_skipped(line_start):
+            pos = line_end
+            continue
 
         # Check whether this pane opens a `{ ... }` block on the same line
         brace_in_rest = None
@@ -699,7 +755,7 @@ class ProfileRegistry:
         target = Path(record["path"])
         if target.is_symlink():
             raise ValueError("Refusing to read a symlinked profile layout: " + str(target))
-        return target.read_text(encoding="utf-8")
+        return ensure_swap_layouts(target.read_text(encoding="utf-8"))
 
     def save(self, name, layout_text, theme="command-center", update=False, make_default=False,
              live_panes=None, host_registry=None, app_registry=None, reviewer=None):

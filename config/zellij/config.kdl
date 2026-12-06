@@ -53,6 +53,10 @@ keybinds {
         bind "3" { GoToTab 3; SwitchToMode "Locked"; }
         bind "4" { GoToTab 4; SwitchToMode "Locked"; }
         bind "5" { GoToTab 5; SwitchToMode "Locked"; }
+        // Rearrange existing panes in the current tab (vertical-stack <-> side-by-side <-> accordion).
+        bind "Space" { NextSwapLayout; SwitchToMode "Locked"; }
+        bind "]" { NextSwapLayout; SwitchToMode "Locked"; }
+        bind "[" { PreviousSwapLayout; SwitchToMode "Locked"; }
         bind "Esc" "Enter" { SwitchToMode "Locked"; }
     }
     pane {
@@ -75,6 +79,10 @@ keybinds {
         }
         // Instant plain-shell split without opening the picker.
         bind "s" { NewPane; SwitchToMode "Locked"; }
+        // Cycle existing pane arrangements repeatedly; press Enter/Esc when done.
+        bind "Space" { NextSwapLayout; }
+        bind "]" { NextSwapLayout; }
+        bind "[" { PreviousSwapLayout; }
         bind "x" { CloseFocus; SwitchToMode "Locked"; }
         bind "f" { ToggleFocusFullscreen; SwitchToMode "Locked"; }
         bind "w" { ToggleFloatingPanes; SwitchToMode "Locked"; }

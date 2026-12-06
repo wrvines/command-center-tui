@@ -26,4 +26,25 @@ layout {
             }
         }
     }
+    swap_tiled_layout name="vertical-stack" {
+        tab {
+            pane split_direction="horizontal" {
+                children
+            }
+        }
+    }
+    swap_tiled_layout name="side-by-side" {
+        tab {
+            pane split_direction="vertical" {
+                children
+            }
+        }
+    }
+    swap_tiled_layout name="accordion" {
+        tab {
+            pane stacked=true {
+                children
+            }
+        }
+    }
 }

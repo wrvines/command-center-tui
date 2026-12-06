@@ -299,6 +299,7 @@ Start in locked mode: shortcuts go to the application in the focused pane. Press
 | Focus another pane | Ctrl+g, Ctrl+p, arrows; Enter to return to the application |
 | Resize panes | Ctrl+g, Ctrl+n, arrows or + / -; Enter when finished |
 | Move a pane | Ctrl+g, Ctrl+h, arrows; Enter when finished |
+| Flip existing panes (vertical stack ↔ side-by-side ↔ accordion) | Ctrl+g, then Space (or Ctrl+g, Ctrl+p, Space to cycle) |
 | Make the focused pane floating / tiled | Ctrl+g, Ctrl+p, e |
 | Show / hide floating panels | Ctrl+g, Ctrl+p, w |
 | Toggle fullscreen / restore the focused pane | Ctrl+g, Ctrl+p, f |

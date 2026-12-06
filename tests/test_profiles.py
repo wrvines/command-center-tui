@@ -160,6 +160,15 @@ class ProfileNormalizationTests(unittest.TestCase):
             self.prof_reg.save("laptop", 'layout { tab name="T" { pane; } }\n')
         self.assertEqual(self.prof_reg.file.read_text(), "{corrupt")
 
+    def test_swap_layouts_are_skipped_by_pane_scanner_and_injected_for_saved_profiles(self):
+        with_swaps = profiles.ensure_swap_layouts(SAMPLE_DUMP)
+        self.assertIn('swap_tiled_layout name="vertical-stack"', with_swaps)
+        self.assertIn('swap_tiled_layout name="side-by-side"', with_swaps)
+        self.assertEqual(profiles.ensure_swap_layouts(with_swaps), with_swaps)
+        normalized, summary = profiles.normalize_layout(with_swaps, host_registry=self.host_reg)
+        self.assertIn('swap_tiled_layout name="vertical-stack"', normalized)
+        self.assertEqual(len(summary), 8)
+
 
 class ProfileSessionIntegrationTests(unittest.TestCase):
     def setUp(self):
