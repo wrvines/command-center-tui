@@ -471,6 +471,10 @@ def run_textual_store(initial_tab="installed", initial_query=""):
             Binding("u", "uninstall_selected", "Uninstall"),
             Binding("o", "copy_url", "URL"),
             Binding("R", "refresh_tab", "Refresh"),
+            Binding("shift+up", "scroll_detail_up", "Scroll ↑", show=False),
+            Binding("shift+down", "scroll_detail_down", "Scroll ↓", show=False),
+            Binding("ctrl+u", "scroll_detail_page_up", "Detail PgUp", show=False),
+            Binding("ctrl+d", "scroll_detail_page_down", "Detail PgDn", show=False),
             Binding("escape", "back_or_quit", "Back/Quit", show=False),
             Binding("q", "quit", "Quit"),
         ]
@@ -512,6 +516,18 @@ def run_textual_store(initial_tab="installed", initial_query=""):
         def on_mount(self):
             self._load_active_tab(refresh=False)
             self.query_one("#left-pane", ListView).focus()
+
+        def action_scroll_detail_up(self):
+            self.query_one("#detail-scroll", VerticalScroll).scroll_up(animate=False)
+
+        def action_scroll_detail_down(self):
+            self.query_one("#detail-scroll", VerticalScroll).scroll_down(animate=False)
+
+        def action_scroll_detail_page_up(self):
+            self.query_one("#detail-scroll", VerticalScroll).scroll_page_up(animate=False)
+
+        def action_scroll_detail_page_down(self):
+            self.query_one("#detail-scroll", VerticalScroll).scroll_page_down(animate=False)
 
         def action_back_or_quit(self):
             search = self.query_one("#search-input", Input)

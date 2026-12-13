@@ -177,12 +177,10 @@ def cheatsheet_menu(query="", config_dir=None):
     for entry in entries:
         run_argv = entry.get("run")
         action_hint = "  [Enter: launch]" if run_argv else ""
-        description = entry["summary"] + action_hint
-        if entry.get("details"):
-            description += " — " + entry["details"]
         rows.append({
             "name": entry["key"],
-            "description": description,
+            "description": entry["summary"] + action_hint,
+            "details": entry.get("details", ""),
             "category": entry["category"],
             "url": "",
             "formula": "",
@@ -190,8 +188,8 @@ def cheatsheet_menu(query="", config_dir=None):
         })
 
     header = (
-        "Type to filter (e.g. tab, split, detach, remote, profile)  ·  "
-        "Ctrl+P toggle details  ·  Enter launch menu item / close  ·  Esc close"
+        "Type to filter (tab, split, detach, remote, profile)  ·  "
+        "Shift+Up/Down or Ctrl+u/d scroll details  ·  Ctrl+P toggle details  ·  Esc close"
     )
     selected = choose(rows, "Cheatsheet", header=header, query=query, preview=True)
     if not selected:

@@ -45,6 +45,10 @@ keybinds {
             Run "{{CC_LAUNCHER}}" "apps" "--inline" {
                 floating true
                 close_on_exit true
+                x "5%"
+                y "5%"
+                width "90%"
+                height "88%"
             }
             SwitchToMode "Locked"
         }
@@ -53,6 +57,10 @@ keybinds {
             Run "{{CC_LAUNCHER}}" "cheatsheet" "--inline" {
                 floating true
                 close_on_exit true
+                x "5%"
+                y "5%"
+                width "90%"
+                height "88%"
             }
             SwitchToMode "Locked"
         }

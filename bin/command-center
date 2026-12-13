@@ -454,6 +454,7 @@ def main():
         if not listing and os.environ.get("ZELLIJ") and not args.inline and not (args.action == "apps" and args.pick):
             forwarded = sys.argv[1:] + ["--inline"]
             command = inside() + ["action", "new-pane", "--floating", "--close-on-exit",
+                                  "--x", "5%", "--y", "5%", "--width", "90%", "--height", "88%",
                                   "--cwd", str(Path.cwd())]
             if args.action in ("apps", "hosts") and sys.stdin.isatty() and sys.stdout.isatty():
                 # The invoking process owns this terminal while its floating picker is open.
@@ -528,7 +529,7 @@ def main():
         multiplexer = inside()
         command = multiplexer + ["action", "new-pane", "--close-on-exit"]
         if args.floating:
-            command += ["--floating"]
+            command += ["--floating", "--x", "5%", "--y", "5%", "--width", "90%", "--height", "88%"]
         if args.direction:
             command += ["--direction", args.direction]
         env = tool_env()
@@ -555,7 +556,7 @@ def main():
         multiplexer = inside()
         command = multiplexer + ["action", "new-pane", "--close-on-exit"]
         if args.floating:
-            command += ["--floating"]
+            command += ["--floating", "--x", "5%", "--y", "5%", "--width", "90%", "--height", "88%"]
         if args.direction:
             command += ["--direction", args.direction]
         env = tool_env()
@@ -791,6 +792,7 @@ def main():
         if os.environ.get("ZELLIJ") and not args.inline:
             forwarded = sys.argv[1:] + ["--inline"]
             subprocess.run(inside() + ["action", "new-pane", "--floating", "--close-on-exit",
+                                       "--x", "5%", "--y", "5%", "--width", "90%", "--height", "88%",
                                        "--cwd", str(Path.cwd()), "--", str(ROOT / "bin/command-center"), *forwarded],
                            env=tool_env(), check=True)
             return 0
@@ -816,6 +818,7 @@ def main():
             if args.query:
                 forwarded += ["--query", args.query]
             subprocess.run(inside() + ["action", "new-pane", "--floating", "--close-on-exit",
+                                       "--x", "5%", "--y", "5%", "--width", "90%", "--height", "88%",
                                        "--cwd", str(Path.cwd()), "--", str(ROOT / "bin/command-center"), *forwarded],
                            env=tool_env(), check=True)
             return 0

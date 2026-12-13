@@ -249,7 +249,8 @@ def choose(rows, prompt, header='', query='', preview=False, refresh=False, name
         data_file.chmod(0o600)
         command = [executable, '--layout=reverse', '--border=rounded', '--delimiter=\t', '--with-nth=2..', '--print-query',
                    '--prompt=' + prompt + '> ', '--header=' + header,
-                   '--query=' + query, '--bind=ctrl-p:toggle-preview']
+                   '--query=' + query,
+                   '--bind=ctrl-p:toggle-preview,shift-up:preview-up,shift-down:preview-down,ctrl-u:preview-half-page-up,ctrl-d:preview-half-page-down']
         if name_search:
             # --nth addresses the displayed fields after --with-nth hides the row index.
             command += ['--exact', '--no-extended', '--ignore-case', '--nth=1']
@@ -290,6 +291,8 @@ def preview_file(path, index):
     for key in ('name', 'category', 'description', 'url'):
         if row.get(key):
             print(clean(row[key], 4096))
+    if row.get('details'):
+        print('\n' + clean(row['details'], 4096))
     if row.get('formula'):
         print('\nInstall command: brew install --formula ' + clean(row['formula'], 200))
 
