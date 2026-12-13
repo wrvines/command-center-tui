@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "description": "Everyday Command Center keyboard shortcuts and CLI commands. Add personal entries in ~/.config/command-center/cheatsheet.json.",
+  "entries": [
+    {
+      "category": "Tabs (DEV / SYSTEM / AGENTS)",
+      "key": "Ctrl+g, 1..5",
+      "summary": "Jump directly to tab 1-5 (1=DEV, 2=SYSTEM, 3=AGENTS, 4=NEWS, 5=OPS)",
+      "details": "Press Ctrl+g to unlock Zellij controls, then press 1, 2, 3, 4, or 5 to jump straight to that tab. Automatically returns to Locked mode."
+    },
+    {
+      "category": "Tabs (DEV / SYSTEM / AGENTS)",
+      "key": "Ctrl+g, Tab  (or Ctrl+g, ->)",
+      "summary": "Cycle to the next tab (DEV -> SYSTEM -> AGENTS -> ...)",
+      "details": "Press Ctrl+g then Tab (or Right Arrow) to move to the next tab and return to Locked mode."
+    },
+    {
+      "category": "Tabs (DEV / SYSTEM / AGENTS)",
+      "key": "Ctrl+g, <-",
+      "summary": "Cycle to the previous tab",
+      "details": "Press Ctrl+g then Left Arrow to move to the previous tab and return to Locked mode."
+    },
+    {
+      "category": "Tabs (DEV / SYSTEM / AGENTS)",
+      "key": "Ctrl+g, Ctrl+t, n",
+      "summary": "Create a new tab",
+      "details": "Opens a fresh tab in the current session and returns to Locked mode."
+    },
+    {
+      "category": "Tabs (DEV / SYSTEM / AGENTS)",
+      "key": "Ctrl+g, Ctrl+t, r",
+      "summary": "Rename the current tab",
+      "details": "Press Ctrl+g, Ctrl+t, r, type the new tab name, and press Enter."
+    },
+    {
+      "category": "Tabs (DEV / SYSTEM / AGENTS)",
+      "key": "Ctrl+g, Ctrl+t, x",
+      "summary": "Close the current tab",
+      "details": "Closes the active tab and ends processes running inside it."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, r",
+      "summary": "Split right (opens App Picker; Esc = plain shell)",
+      "details": "Creates a new pane to the right and launches the unified App Picker & Store. Choose Shell or press Esc for a normal shell."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, d",
+      "summary": "Split below (opens App Picker; Esc = plain shell)",
+      "details": "Creates a new pane below and launches the unified App Picker & Store. Choose Shell or press Esc for a normal shell."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, s",
+      "summary": "Instant plain shell split (skips App Picker)",
+      "details": "Opens a new ordinary shell pane immediately without showing the App Picker."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, arrows",
+      "summary": "Move focus between panes (Enter to finish)",
+      "details": "Use arrow keys to pick another pane, then press Enter (or Esc) to return to Locked mode. You can also click panes with the mouse."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Space  (or [ / ])",
+      "summary": "Flip pane layout (stack <-> side-by-side <-> accordion)",
+      "details": "Cycles the built-in swap_tiled_layout arrangements for existing panes in the current tab. Use Ctrl+g, Ctrl+p, Space to cycle repeatedly."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, f",
+      "summary": "Toggle fullscreen on focused pane",
+      "details": "Expands the focused pane to fill the tab; press again to restore the split layout."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, x",
+      "summary": "Close the focused pane",
+      "details": "Closes the focused pane and stops the program running inside it."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, w",
+      "summary": "Show or hide floating panes",
+      "details": "Toggles visibility of floating overlay panes in the current tab."
+    },
+    {
+      "category": "Panes & Splits",
+      "key": "Ctrl+g, Ctrl+p, e",
+      "summary": "Float or re-tile the focused pane",
+      "details": "Converts a tiled pane into a floating window, or embeds a floating pane back into the tiled layout."
+    },
+    {
+      "category": "Resize, Move & Scroll",
+      "key": "Ctrl+g, Ctrl+n, arrows",
+      "summary": "Resize focused pane (+ / - also work; Enter to finish)",
+      "details": "Enter Resize mode with Ctrl+g, Ctrl+n, adjust with arrows or +/-, then press Enter or Esc to return to Locked mode."
+    },
+    {
+      "category": "Resize, Move & Scroll",
+      "key": "Ctrl+g, Ctrl+h, arrows",
+      "summary": "Move / swap focused pane position (Enter to finish)",
+      "details": "Enter Move mode with Ctrl+g, Ctrl+h, swap panes with arrow keys, then press Enter or Esc."
+    },
+    {
+      "category": "Resize, Move & Scroll",
+      "key": "Ctrl+g, Ctrl+s, arrows",
+      "summary": "Scroll back or search output (/ to search, Enter to exit)",
+      "details": "Use arrows or PageUp/PageDown to scroll history, or press s then type to search scrollback. Press Enter or Esc when done."
+    },
+    {
+      "category": "Resize, Move & Scroll",
+      "key": "Shift + mouse drag",
+      "summary": "Select text directly in your terminal (bypass Zellij mouse)",
+      "details": "Hold Shift while selecting with the mouse if you want Ghostty / Windows Terminal native selection instead of Zellij mouse handling."
+    },
+    {
+      "category": "Popups & Menus",
+      "key": "Ctrl+g, ?  (or Ctrl+g, /)",
+      "summary": "Open this Cheatsheet popup anytime",
+      "details": "Opens a floating searchable cheatsheet right over your workspace. Also available as 'ccenter cheatsheet' or 'ccenter keys'."
+    },
+    {
+      "category": "Popups & Menus",
+      "key": "Ctrl+g, a",
+      "summary": "Open floating App Picker & Catalogs menu",
+      "details": "Search installed apps, pinned favorites, remote server tiles, and public catalogs. Press Enter on this row to launch it now.",
+      "run": ["apps", "--inline"]
+    },
+    {
+      "category": "Popups & Menus",
+      "key": "ccenter store",
+      "summary": "Open the visual Textual App Store",
+      "details": "Browse Installed apps, Awesome TUIs, Awesome CLI, Homebrew, and Remote Servers with previews and installs. Press Enter to launch.",
+      "run": ["store"]
+    },
+    {
+      "category": "Popups & Menus",
+      "key": "ccenter overview",
+      "summary": "Open the 4-server Overview dashboard",
+      "details": "Live health, GPU, llama-server, Docker, and systemd telemetry across your homelab with one-key drill-down. Press Enter to launch.",
+      "run": ["overview"]
+    },
+    {
+      "category": "Sessions & Profiles",
+      "key": "Ctrl+g, d",
+      "summary": "Detach to normal SSH shell (keeps everything running)",
+      "details": "Leaves your Command Center session running in the background on the server. Reattach anytime by running 'ccenter'."
+    },
+    {
+      "category": "Sessions & Profiles",
+      "key": "ccenter",
+      "summary": "Launch or reattach to the shared command-center session",
+      "details": "Run from a plain SSH shell. Multiple Ghostty windows can attach to the same session with different tabs on each monitor."
+    },
+    {
+      "category": "Sessions & Profiles",
+      "key": "ccenter profile",
+      "summary": "Open saved smart profiles menu",
+      "details": "View, save, update, set default, or delete smart workspace profiles. Press Enter to open the profile menu.",
+      "run": ["profile", "--inline"]
+    },
+    {
+      "category": "Sessions & Profiles",
+      "key": "ccenter profile save NAME",
+      "summary": "Save current layout as a smart profile (add --default or --update)",
+      "details": "Example: ccenter profile save desk --default   (use --update to overwrite with an automatic backup, --review to toggle auto-start panes)."
+    },
+    {
+      "category": "Sessions & Profiles",
+      "key": "ccenter --profile NAME",
+      "summary": "Launch or reattach a dedicated profile session (cc-NAME)",
+      "details": "Run from a plain SSH shell to open a separate named session seeded from the saved profile."
+    },
+    {
+      "category": "Sessions & Profiles",
+      "key": "ccenter reset",
+      "summary": "Open a fresh starter 5-tab session (fresh-start)",
+      "details": "Run from a plain SSH shell after detaching. Preserves your main command-center session and settings."
+    },
+    {
+      "category": "Sessions & Profiles",
+      "key": "Ctrl+g, Ctrl+o, w",
+      "summary": "Open native Zellij session manager",
+      "details": "Switch between or manage running Zellij sessions. Press Ctrl+g to relock after closing."
+    },
+    {
+      "category": "Remote Servers & Tools",
+      "key": "ccenter hosts",
+      "summary": "Open remote SSH servers menu (add/edit hosts & launch tiles)",
+      "details": "Manage sibling servers in ~/.config/command-center/hosts.json and launch SSH tools like nvtop/btop. Press Enter to open.",
+      "run": ["hosts", "--inline"]
+    },
+    {
+      "category": "Remote Servers & Tools",
+      "key": "ccenter remote HOST TOOL",
+      "summary": "Open a remote SSH tool tile (e.g. ccenter remote llm nvtop --tiled)",
+      "details": "Supports --current (default), --tiled, --floating, --direction right|down, and --auto-retry."
+    },
+    {
+      "category": "Remote Servers & Tools",
+      "key": "ccenter pane TOOL",
+      "summary": "Open a local tool pane (e.g. ccenter pane btop --floating)",
+      "details": "Supports --floating, --direction right|down, --cwd PATH, and any built-in, discovered, or saved app."
+    },
+    {
+      "category": "Remote Servers & Tools",
+      "key": "ccenter update",
+      "summary": "Pull latest Command Center updates from Git (clean, fast-forward)",
+      "details": "Updates the installed checkout safely from any directory. Run ./install.sh --server --no-dependencies afterward if needed."
+    },
+    {
+      "category": "Remote Servers & Tools",
+      "key": "ccenter doctor",
+      "summary": "Check installed tools, Zellij config, and environment health",
+      "details": "Verifies required/optional tools and prints your config/data/cache directories."
+    },
+    {
+      "category": "Remote Servers & Tools",
+      "key": "ccenter keys --init-template",
+      "summary": "Create ~/.config/command-center/cheatsheet.json for personal entries",
+      "details": "Seeds a personal template file so you can add your own frequently used commands to the top of this popup."
+    }
+  ]
+}

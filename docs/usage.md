@@ -14,11 +14,15 @@ Ctrl+g toggles application input (locked mode) and Zellij controls (normal mode)
 
 | Purpose | Sequence |
 | --- | --- |
+| Open the searchable cheatsheet popup | Ctrl+g, ? (or Ctrl+g, / — CLI: `ccenter keys`) |
 | Open the searchable app / catalog menu | Ctrl+g, a |
 | Select the five starter tabs | Ctrl+g, then 1, 2, 3, 4, or 5 |
+| Cycle to the next / previous tab | Ctrl+g, Tab (or →) / Ctrl+g, ← |
+| Flip pane layout (stack / side-by-side / accordion) | Ctrl+g, Space (or `[` / `]`) |
 | Focus a different panel | Ctrl+g, Ctrl+p, arrow keys, Enter |
-| Split right | Ctrl+g, Ctrl+p, r |
-| Split below | Ctrl+g, Ctrl+p, d |
+| Split right (opens App Picker) | Ctrl+g, Ctrl+p, r |
+| Split below (opens App Picker) | Ctrl+g, Ctrl+p, d |
+| Instant plain shell split | Ctrl+g, Ctrl+p, s |
 | Add a pane automatically | Ctrl+g, Ctrl+p, n |
 | Close a pane | Ctrl+g, Ctrl+p, x |
 | Float or tile the focused pane | Ctrl+g, Ctrl+p, e |

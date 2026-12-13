@@ -48,11 +48,22 @@ keybinds {
             }
             SwitchToMode "Locked"
         }
+        // Ctrl-g, then ? (or /): floating searchable command & shortcut cheatsheet.
+        bind "?" "/" {
+            Run "{{CC_LAUNCHER}}" "cheatsheet" "--inline" {
+                floating true
+                close_on_exit true
+            }
+            SwitchToMode "Locked"
+        }
         bind "1" { GoToTab 1; SwitchToMode "Locked"; }
         bind "2" { GoToTab 2; SwitchToMode "Locked"; }
         bind "3" { GoToTab 3; SwitchToMode "Locked"; }
         bind "4" { GoToTab 4; SwitchToMode "Locked"; }
         bind "5" { GoToTab 5; SwitchToMode "Locked"; }
+        // Quick tab cycling (DEV <-> SYSTEM <-> AGENTS <-> NEWS & WEATHER <-> OPERATIONS).
+        bind "Tab" "Right" { GoToNextTab; SwitchToMode "Locked"; }
+        bind "Left" { GoToPreviousTab; SwitchToMode "Locked"; }
         // Rearrange existing panes in the current tab (vertical-stack <-> side-by-side <-> accordion).
         bind "Space" { NextSwapLayout; SwitchToMode "Locked"; }
         bind "]" { NextSwapLayout; SwitchToMode "Locked"; }

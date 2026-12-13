@@ -369,7 +369,7 @@ def classify_pane(command, args, host_registry=None, app_registry=None, shell_fo
         )
 
     # Omit transient floating command-center menus if captured while saving from the menu
-    if base in ("command-center", "ccenter") and len(argv) >= 2 and argv[0] in ("apps", "hosts", "profile", "profiles") and "--inline" in argv:
+    if base in ("command-center", "ccenter") and len(argv) >= 2 and argv[0] in ("apps", "hosts", "profile", "profiles", "cheatsheet", "keys", "cheat") and "--inline" in argv:
         return dict(command=None, args=[], mode="omit", kind="transient", label="menu")
 
     # `command-center run <tool> ...`
