@@ -166,6 +166,21 @@ class CheatsheetTests(unittest.TestCase):
         self.assertIn("--query", args)
         self.assertIn("tab", args)
 
+    def test_fzf_columns_align_to_popup_width(self):
+        import cc_catalogs
+        rows = [
+            {"name": "Pi", "description": "Configured app · /home/will/.npm-global/bin/pi", "category": "AI Agents"},
+            {"name": "Visual App Store (Textual)", "description": "Tabbed visual store with favorites", "category": "App Store"},
+        ]
+        formatted = cc_catalogs._format_fzf_lines(rows, columns=140).splitlines()
+        self.assertEqual(len(formatted), 2)
+        f0 = formatted[0].split("\t")
+        f1 = formatted[1].split("\t")
+        # Both rows align to the same column widths across the full box width
+        self.assertEqual(len(f0[1]), len(f1[1]))
+        self.assertEqual(len(f0[2]), len(f1[2]))
+        self.assertGreater(len(f0[2]), 60)
+
 
 if __name__ == "__main__":
     unittest.main()

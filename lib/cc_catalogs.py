@@ -237,6 +237,47 @@ def picker_env():
     return env
 
 
+def _clip_pad(text, width, clip=True):
+    if width <= 0:
+        return ''
+    if clip and len(text) > width:
+        return (text[:width - 1] + '…') if width > 1 else text[:width]
+    return text.ljust(width)
+
+
+def _format_fzf_lines(rows, columns=None, name_search=False):
+    if columns is None:
+        columns = shutil.get_terminal_size((120, 30)).columns
+    # Account for fzf rounded border (2), pointer/gutter (3), and up to two 2-space tabstops (4).
+    inner = max(44, int(columns) - 10)
+    cleaned = [
+        (clean(row['name'], 160), clean(row.get('description', ''), 500), clean(row.get('category', ''), 160))
+        for row in rows
+    ]
+    has_desc = any(desc for _, desc, _ in cleaned)
+    has_cat = any(cat for _, _, cat in cleaned)
+    if not has_desc and not has_cat:
+        return '\n'.join(f'{index}\t{name}\t\t' for index, (name, _, _) in enumerate(cleaned)) + '\n'
+
+    max_name = max(len(name) for name, _, _ in cleaned)
+    max_cat = max((len(cat) for _, _, cat in cleaned), default=0) if has_cat else 0
+    name_w = min(max_name, max(20, int(inner * 0.30)))
+    cat_w = min(max_cat, max(12, int(inner * 0.22))) if has_cat else 0
+    if has_desc:
+        desc_w = max(16, inner - name_w - (cat_w + 2 if has_cat else 0) - 2)
+    else:
+        desc_w = 0
+        name_w = max(name_w, inner - (cat_w + 2 if has_cat else 0))
+
+    lines = []
+    for index, (name, desc, cat) in enumerate(cleaned):
+        name_col = _clip_pad(name, name_w, clip=not name_search)
+        desc_col = _clip_pad(desc, desc_w, clip=True) if has_desc else ''
+        cat_col = _clip_pad(cat, cat_w, clip=True) if has_cat else ''
+        lines.append(f'{index}\t{name_col}\t{desc_col}\t{cat_col}')
+    return '\n'.join(lines) + '\n'
+
+
 def choose(rows, prompt, header='', query='', preview=False, refresh=False, name_search=False):
     executable = shutil.which('fzf', path=tool_env()['PATH'])
     if not executable:
@@ -247,7 +288,8 @@ def choose(rows, prompt, header='', query='', preview=False, refresh=False, name
         data_file = Path(temp) / 'rows.json'
         data_file.write_text(json.dumps(rows))
         data_file.chmod(0o600)
-        command = [executable, '--layout=reverse', '--border=rounded', '--delimiter=\t', '--with-nth=2..', '--print-query',
+        command = [executable, '--layout=reverse', '--border=rounded', '--delimiter=\t', '--tabstop=2',
+                   '--with-nth=2..', '--print-query',
                    '--prompt=' + prompt + '> ', '--header=' + header,
                    '--query=' + query,
                    '--bind=ctrl-p:toggle-preview,shift-up:preview-up,shift-down:preview-down,ctrl-u:preview-half-page-up,ctrl-d:preview-half-page-down']
@@ -257,12 +299,10 @@ def choose(rows, prompt, header='', query='', preview=False, refresh=False, name
         if preview:
             preview_command = shlex.join([sys.executable, '-B', str(Path(__file__).resolve()),
                                           '--preview', str(data_file)]) + ' {1}'
-            command += ['--preview=' + preview_command, '--preview-window=down:40%:wrap']
+            command += ['--preview=' + preview_command, '--preview-window=down:35%:wrap']
         if refresh:
             command += ['--expect=ctrl-r']
-        lines = '\n'.join(str(index) + '\t' + clean(row['name'], 160) + '\t' +
-                          clean(row.get('description', ''), 500) + '\t' + clean(row.get('category', ''), 160)
-                          for index, row in enumerate(rows)) + '\n'
+        lines = _format_fzf_lines(rows, name_search=name_search)
         result = subprocess.run(command, input=lines, capture_output=True, text=True, env=picker_env())
         if result.returncode in (1, 130):
             return None
@@ -1260,9 +1300,9 @@ def apps_menu(pick=False, origin=False):
                      dict(name='Search folders…', folders=True, category='Manage'),
                      dict(name='Restore hidden apps…', restore=True, category='Manage'),
                      dict(name='Refresh discovery catalogs…', catalogs_refresh=True, category='Manage')]
-        selected = choose(rows, 'Choose an app' if pick else 'Apps', query=query, refresh=True,
+        selected = choose(rows, 'Choose an app' if pick else 'Apps', query=query, preview=not pick, refresh=True,
                           header=('Enter: use this pane · Ctrl+R: rescan · Esc: shell' if pick else
-                                  'Installed and saved apps · Type app or category · Ctrl+R: rescan · Esc: close'))
+                                  'Installed and saved apps · Type app or category · Ctrl+R: rescan · Ctrl+P: details · Esc: close'))
         if not selected:
             return
         query = selected.pop('_query', query)
