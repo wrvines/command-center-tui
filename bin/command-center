@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-from cc import ROOT, layout_source, paths, preferences, render_layout, seed, tool_env, valid_name, zellij_config
+from cc import ROOT, layout_source, paths, preferences, render_layout, sanitize, seed, tool_env, valid_name, zellij_config
 from cc_apps import PANEL_TOOLS, Registry, app_id
 
 WORKSPACES = ("dev", "system", "agents", "news-weather", "operations")
@@ -25,6 +25,8 @@ def parser():
     p.add_argument("--session", help="Named session (default: command-center, command-center-WORKSPACE, or cc-PROFILE)")
     p.add_argument("--theme", choices=("command-center", "oh-my-pi"), default=None,
                    help="Zellij theme for a NEW session (default: saved profile theme or command-center)")
+    p.add_argument("--tab", dest="target_tab",
+                   help="Tab name or 1-based index to focus after attaching (useful for multi-monitor windows)")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--workspace", choices=WORKSPACES, help="Launch one workspace in its own session")
     group.add_argument("--layout", help="Built-in or saved layout for a NEW session")
@@ -188,6 +190,8 @@ def parser():
     tab = sub.add_parser("add-workspace", help="Add a workspace tab to the current command-center session")
     tab.add_argument("workspace", choices=WORKSPACES)
     tab.add_argument("--cwd", type=Path)
+    rename_tab = sub.add_parser("rename-tab", help="Rename the current Zellij tab (shortcut for Ctrl+g, Ctrl+t, r)")
+    rename_tab.add_argument("tab_name", help="New tab name")
     weather = sub.add_parser("weather", help="Show a cached forecast")
     weather.add_argument("--refresh", action="store_true")
     sub.add_parser("detach", help="Return to your normal terminal, leaving panes running")
@@ -209,6 +213,48 @@ def directory(path):
     if not value.is_dir():
         raise ValueError("Directory does not exist: " + str(value))
     return value
+
+
+def focus_session_tab(command, session_name, target_tab, env):
+    """Best-effort switch to a tab by 1-based index or case-insensitive name before attaching."""
+    raw = sanitize(target_tab).replace("\n", " ").replace("\r", " ").replace("\t", " ").strip()
+    if not raw:
+        raise ValueError("Tab name or number cannot be empty")
+    if raw.startswith("-"):
+        raise ValueError("Tab name or number cannot start with '-'")
+    if raw.isdigit():
+        index = int(raw)
+        if index < 1:
+            raise ValueError("Tab number must be 1 or greater")
+        action = ["go-to-tab", str(index)]
+    else:
+        matched = raw
+        try:
+            queried = subprocess.run(
+                command + ["--session", session_name, "action", "query-tab-names"],
+                env=env, capture_output=True, text=True, timeout=5,
+            )
+            if queried.returncode == 0:
+                names = [line.strip() for line in queried.stdout.splitlines() if line.strip()]
+                folded = raw.casefold()
+                exact = next((n for n in names if n.casefold() == folded), None)
+                prefix = next((n for n in names if n.casefold().startswith(folded)), None)
+                if exact is not None:
+                    matched = exact
+                elif prefix is not None:
+                    matched = prefix
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        action = ["go-to-tab-name", matched]
+    try:
+        result = subprocess.run(
+            command + ["--session", session_name, "action", *action],
+            env=env, capture_output=True, text=True, timeout=5,
+        )
+        if result.returncode != 0:
+            print(f"command-center: could not focus tab '{raw}' (attaching anyway).", file=sys.stderr)
+    except (OSError, subprocess.TimeoutExpired):
+        print(f"command-center: could not focus tab '{raw}' (attaching anyway).", file=sys.stderr)
 
 
 def selection_response(path):
@@ -469,6 +515,8 @@ def main():
                     if response.stat().st_size > 4096:
                         raise ValueError("Invalid app selection")
                     kind, value = validate_selection_payload(json.loads(response.read_text()))
+                os.environ["CC_PANEL_NO_PROMPT"] = "1"
+                os.environ["CC_REMOTE_NO_CLEAN_PROMPT"] = "1"
                 if kind == 'tool':
                     cc_catalogs.launch_app(value, 'current')
                 else:
@@ -600,8 +648,9 @@ def main():
         if args.in_place is not None:
             command += ['--in-place', '--pane-id', str(args.in_place), '--close-on-exit']
         env = tool_env()
+        extra_env = ['CC_REMOTE_NO_CLEAN_PROMPT=1'] if args.in_place is not None else []
         launch = ["/usr/bin/env", *[key + '=' + env[key] for key in ('PATH', 'CC_ROOT', 'CC_CONFIG', 'CC_DATA', 'CC_CACHE')],
-                  *remote_argv]
+                  *extra_env, *remote_argv]
         command += ["--", *launch]
         subprocess.run(command, env=env, check=True)
         return 0
@@ -831,6 +880,14 @@ def main():
         layout = render_layout(args.workspace, directory(args.cwd))
         subprocess.run(inside() + ["action", "new-tab", "--layout-string", layout], env=tool_env(), check=True)
         return 0
+    if args.action == "rename-tab":
+        new_name = sanitize(args.tab_name).replace("\n", " ").replace("\r", " ").replace("\t", " ").strip()
+        if not new_name:
+            raise ValueError("Tab name cannot be empty")
+        if new_name.startswith("-"):
+            raise ValueError("Tab name cannot start with '-'")
+        subprocess.run(inside() + ["action", "rename-tab", new_name], env=tool_env(), check=True)
+        return 0
     if os.environ.get("ZELLIJ") or os.environ.get("TMUX"):
         raise ValueError("Already inside a multiplexer. Use 'command-center pane TOOL' or launch from a normal Ghostty shell.")
     if not sys.stdin.isatty() or not sys.stdout.isatty():
@@ -869,6 +926,8 @@ def main():
         else:
             if args.project or args.layout or args.workspace:
                 print("Reattaching to existing session; its directories and arrangement are preserved.")
+            if args.target_tab:
+                focus_session_tab(command, name, args.target_tab, launch_env)
             os.execvpe(command[0], command + ["attach", name], launch_env)
 
     if active_profile is not None:

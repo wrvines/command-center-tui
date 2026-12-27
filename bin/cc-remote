@@ -72,8 +72,23 @@ def main():
             code = result.returncode
         except KeyboardInterrupt:
             code = 130
-        if code == 0 or not interactive:
+        if not interactive:
             return code
+        if code == 0:
+            if tool_record is None or os.environ.get("CC_REMOTE_NO_CLEAN_PROMPT") == "1":
+                return 0
+            name = sanitize(host_record["name"]).strip()
+            label = sanitize(tool_record["name"]).strip()
+            print(f"\n[cc-remote] {name}: {label} exited.", flush=True)
+            try:
+                choice = input("Action: [Enter] Restart · [s] Local shell · [q] Close > ").strip().casefold()
+            except (EOFError, KeyboardInterrupt):
+                return 0
+            if choice in ("", "enter", "c", "r", "restart", "reconnect"):
+                continue
+            if choice in ("s", "shell"):
+                os.execve(str(ROOT / "bin/cc-shell"), ["cc-shell"], env)
+            return 0
         print(status_banner(host_record, tool_record, code), flush=True)
         if auto_retry and code == 255:
             print(f"[cc-remote] Retrying in {args.retry_seconds}s... (press Ctrl+C for options)", flush=True)

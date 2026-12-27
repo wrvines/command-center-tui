@@ -31,7 +31,7 @@ Ctrl+g toggles application input (locked mode) and Zellij controls (normal mode)
 | Resize | Ctrl+g, Ctrl+n, arrows or + / -, Enter |
 | Move | Ctrl+g, Ctrl+h, arrows, Enter |
 | New tab | Ctrl+g, Ctrl+t, n |
-| Rename a tab | Ctrl+g, Ctrl+t, r, type the name, Enter |
+| Rename a tab | Ctrl+g, Ctrl+t, r, type the name, Enter (or `ccenter rename-tab NAME`) |
 | Rename a pane | Ctrl+g, Ctrl+p, c, type the name, Enter |
 | Scroll output | Ctrl+g, Ctrl+s, arrows or PageUp/PageDown, Enter |
 | Open native session manager | Ctrl+g, Ctrl+o, w; Ctrl+g to relock after closing it |
@@ -71,7 +71,7 @@ command-center save-layout my-desk
 command-center layouts
 ```
 
-Detach with Ctrl+g, d, then run `command-center` again to reconnect. A named session keeps its live changes even if you request a different starting layout. For a separate session:
+Detach with Ctrl+g, d, then run `command-center` again to reconnect. For multi-monitor setups, open a second terminal window, SSH to the hub, and run `ccenter --tab agents` (or a 1-based tab number like `ccenter --tab 3`) to attach to the shared session and jump straight to that tab. A named session keeps its live changes even if you request a different starting layout. For a separate session:
 
 ```sh
 command-center --session work --project "/path/to/work"

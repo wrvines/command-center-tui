@@ -28,9 +28,9 @@
     },
     {
       "category": "Tabs (DEV / SYSTEM / AGENTS)",
-      "key": "Ctrl+g, Ctrl+t, r",
+      "key": "Ctrl+g, Ctrl+t, r  (or ccenter rename-tab NAME)",
       "summary": "Rename the current tab",
-      "details": "Press Ctrl+g, Ctrl+t, r, type the new tab name, and press Enter."
+      "details": "Press Ctrl+g, Ctrl+t, r, type the new tab name, and press Enter — or run 'ccenter rename-tab NAME' from a shell inside the tab."
     },
     {
       "category": "Tabs (DEV / SYSTEM / AGENTS)",
@@ -151,9 +151,9 @@
     },
     {
       "category": "Sessions & Profiles",
-      "key": "ccenter",
+      "key": "ccenter  (or ccenter --tab NAME|N)",
       "summary": "Launch or reattach to the shared command-center session",
-      "details": "Run from a plain SSH shell. Multiple Ghostty windows can attach to the same session with different tabs on each monitor."
+      "details": "Run from a plain SSH shell. Multiple Ghostty windows can attach to the same session — use 'ccenter --tab agents' or 'ccenter --tab 3' to land directly on a tab for another monitor."
     },
     {
       "category": "Sessions & Profiles",

@@ -21,6 +21,38 @@ fallback() {
 need() {
     command -v "$1" >/dev/null 2>&1 || fallback "$1 is not installed. You can use this shell instead."
 }
+run_with_recovery() {
+    local label="$1"
+    shift
+    if [[ ! -t 0 || ! -t 1 || "${CC_PANEL_NO_PROMPT:-}" == "1" ]]; then
+        exec "$@"
+    fi
+    local rc=0 choice=""
+    while true; do
+        "$@"
+        rc=$?
+        printf '\n[cc-panel] %s exited (status %s).\n' "$label" "$rc"
+        printf 'Action: [Enter] Restart · [s] Shell · [q] Close > '
+        if ! IFS= read -r choice; then
+            exit "$rc"
+        fi
+        case "$choice" in
+            ""|[Rr]|restart|Restart|RESTART)
+                continue
+                ;;
+            [Ss]|shell|Shell|SHELL)
+                exec "$CC_ROOT/bin/cc-shell"
+                ;;
+            [Qq]|quit|Quit|QUIT|exit|Exit|EXIT)
+                exit "$rc"
+                ;;
+            *)
+                printf 'Closing pane.\n'
+                exit "$rc"
+                ;;
+        esac
+    done
+}
 if [[ -n ${ZELLIJ:-} && -t 1 ]]; then
     printf '\033]2;%s\007' "${panel_label:0:80}"
 fi
@@ -32,8 +64,8 @@ case "$panel" in
     shell) exec "$CC_ROOT/bin/cc-shell" ;;
     overview) exec "$CC_ROOT/bin/cc-overview" "$@" ;;
     store) exec "$CC_ROOT/bin/cc-store" "$@" ;;
-    hermes) need hermes; exec hermes chat "$@" ;;
-    opencode|pi|codex|yazi|abtop|amp) need "$panel"; exec "$panel" "$@" ;;
+    hermes) need hermes; run_with_recovery "hermes" hermes chat "$@" ;;
+    opencode|pi|codex|yazi|abtop|amp) need "$panel"; run_with_recovery "$panel" "$panel" "$@" ;;
     btop)
         need btop
         btop_help="$(btop --help 2>&1 || true)"
@@ -61,12 +93,12 @@ case "$panel" in
         if [[ "$btop_help" == *"--themes-dir"* ]]; then
             btop_args+=(--themes-dir "$CC_ROOT/config/btop/themes")
         fi
-        exec btop "${btop_args[@]}" "$@"
+        run_with_recovery "btop" btop "${btop_args[@]}" "$@"
         ;;
     newsboat)
         need newsboat
         (umask 077 && mkdir -p "$CC_DATA/newsboat")
-        exec newsboat -C "$CC_CONFIG/newsboat.conf" -u "$CC_CONFIG/feeds" \
+        run_with_recovery "newsboat" newsboat -C "$CC_CONFIG/newsboat.conf" -u "$CC_CONFIG/feeds" \
             -c "$CC_DATA/newsboat/cache.db" --queue-file "$CC_DATA/newsboat/queue" \
             --search-history-file "$CC_DATA/newsboat/search-history" \
             --cmdline-history-file "$CC_DATA/newsboat/command-history" "$@"
@@ -80,13 +112,13 @@ case "$panel" in
         need lazygit
         git rev-parse --git-dir >/dev/null 2>&1 || fallback "This directory is not a Git repository. Use cd to choose one, then run command-center pane lazygit."
         mkdir -p "$CC_DATA/lazygit"
-        exec lazygit --use-config-dir "$CC_DATA/lazygit" --use-config-file "$CC_CONFIG/lazygit.yml" "$@"
+        run_with_recovery "lazygit" lazygit --use-config-dir "$CC_DATA/lazygit" --use-config-file "$CC_CONFIG/lazygit.yml" "$@"
         ;;
     lazydocker)
         need lazydocker
         need docker
         # Do not start an engine or contact it automatically during workspace startup.
-        exec lazydocker "$@"
+        run_with_recovery "lazydocker" lazydocker "$@"
         ;;
     logs)
         printf '\nLOGS — choose a project log in this shell.\nExample: tail -F /path/to/service.log\n\n'
